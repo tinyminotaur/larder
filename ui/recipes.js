@@ -88,6 +88,8 @@ function renderRecipes() {
   $("#catList").innerHTML = cats.map((c) => `<label><input type="checkbox" data-rcat="${esc(c)}" ${ui.rcats.has(c) ? "checked" : ""}> ${esc(c)}</label>`).join("") || '<span class="hint">No categories in Paprika</span>';
   $("#catMenu").hidden = !cats.length;
   $("#catMenu summary").textContent = ui.rcats.size ? `Categories · ${ui.rcats.size}` : "Categories";
+  const nq = swapQueue().length;
+  $("#swapReviewBtn").hidden = !nq; $("#swapReviewBtn").textContent = `Review ${nq} suggested substitute${nq === 1 ? "" : "s"}`;
   $("#rsort").value = ui.rsort; $("#swapSel").value = S.settings.swaps_min || "good";
   $("#favToggle").setAttribute("aria-pressed", ui.rfav); $("#favToggle").hidden = !S.cards.some((c) => c.favorite);
   const base = baseCards(), kn = { all: base.length, bake: 0, cook: 0 };

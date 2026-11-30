@@ -69,12 +69,13 @@ def sync_paprika(c):
 
 
 def _loop():
-    if config.DEMO:                                   # demo/test mode: nothing leaves this machine
-        return
     last_p = last_r = 0.0
     while True:
         try:
             with conn() as c:
+                _record(c, "decay", lambda: pantry.decay(c))        # local only, so it runs in demo mode too
+                if config.DEMO:                                       # demo/test mode: nothing leaves this machine
+                    time.sleep(config.TODOIST_POLL_S); continue
                 if time.time() - last_p > config.PAPRIKA_POLL_S:
                     last_p = time.time()
                     sync_paprika(c)
@@ -141,7 +142,8 @@ def state():
                 "categories": categorize.CATEGORIES, "restock": pantry.restock(c),
                 "links": [{"a": r["ingredient_id"], "b": r["sub_id"], "q": r["quality"], "note": r["note"], "state": r["state"]}
                           for r in c.execute("SELECT * FROM ingredient_links WHERE state!='rejected'")],
-                "settings": {"swaps_min": pantry.swaps_min(c)},
+                "settings": {"swaps_min": pantry.swaps_min(c), "decay": pantry.decay_enabled(c), "shelf_days": pantry.SHELF_DAYS},
+                "merges": pantry.recent_merges(c),
                 "shop": shoplist.listing(c), "check_task": checktask.today_status(c)}
 
 
@@ -184,9 +186,9 @@ def patch_ingredient(ing_id: int, body: IngredientPatch):
         if body.name:
             other = pantry.find_ingredient(c, body.name.strip().lower())
             if other and other["id"] != ing_id:   # renaming onto an existing ingredient = merge
-                pantry.merge(c, ing_id, other["id"])
+                mid = pantry.merge(c, ing_id, other["id"])
                 c.commit()
-                return {"merged_into": other["id"]}
+                return {"merged_into": other["id"], "merge_id": mid}
             c.execute("UPDATE ingredients SET name=? WHERE id=?", (body.name.strip().lower(), ing_id))
         c.commit()
         if body.status:
@@ -234,14 +236,27 @@ class MergeBody(BaseModel):
 @app.post("/api/merge")
 def merge(body: MergeBody):
     with conn() as c:
-        pantry.merge(c, body.from_id, body.into_id)
+        mid = pantry.merge(c, body.from_id, body.into_id)
         db.log_event(c, "merge", json.dumps({"from": body.from_id, "into": body.into_id}))
         c.commit()
-        return {"ok": True}
+        return {"ok": True, "merge_id": mid}
+
+
+@app.post("/api/merges/{merge_id}/undo")
+def merge_undo(merge_id: int):
+    with conn() as c:
+        try:
+            name = pantry.unmerge(c, merge_id)
+        except pantry.UndoError as e:
+            raise HTTPException(409, str(e))
+        db.log_event(c, "unmerge", str(merge_id))
+        c.commit()
+        return {"ok": True, "restored": name}
 
 
 class Settings(BaseModel):
     swaps_min: str | None = None
+    decay: bool | None = None
 
 
 @app.post("/api/settings")
@@ -252,6 +267,9 @@ def settings(body: Settings):
                 raise HTTPException(400, "bad value")
             db.kv_set(c, "swaps_min", body.swaps_min)
             db.log_event(c, "swaps_min", body.swaps_min)
+        if body.decay is not None:
+            db.kv_set(c, "decay_enabled", "1" if body.decay else "0")
+            db.log_event(c, "decay_enabled", str(body.decay))
         c.commit()
     return {"ok": True}
 

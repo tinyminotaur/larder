@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS ingredients (
   aliases     TEXT NOT NULL DEFAULT '[]',            -- JSON list of other spellings seen in Todoist / recipes
   status      TEXT NOT NULL DEFAULT 'unknown',       -- unknown | have | low | out
   staple      INTEGER NOT NULL DEFAULT 0,            -- ✓ always want it in stock; shows in Restock when low/out (never adds to any list by itself)
-  bookmark    INTEGER NOT NULL DEFAULT 0,            -- free-form "remember this for now" flag; independent of staple; does nothing else
+  bookmark    INTEGER NOT NULL DEFAULT 0,
+  decayed     REAL,                                  -- when freshness decay moved it to Check (cleared by any status the user sets)
+  decayed_from TEXT,                                 -- what it was before (have / low)            -- free-form "remember this for now" flag; independent of staple; does nothing else
   keep        INTEGER NOT NULL DEFAULT 0,            -- LEGACY (old middle tier), folded into staple by migration; unused
   basic       INTEGER NOT NULL DEFAULT 0,            -- salt, water, pepper: assumed present, never counted missing
   section_id  TEXT,                                  -- Todoist section it was last seen in (learned)
@@ -100,6 +102,15 @@ CREATE TABLE IF NOT EXISTS ingredient_links (
   PRIMARY KEY (ingredient_id, sub_id)
 );
 
+-- every merge, with enough to reverse it (recipe lines, list items, links, and the survivor's fields before)
+CREATE TABLE IF NOT EXISTS merges (
+  id         INTEGER PRIMARY KEY,
+  from_id    INTEGER, into_id INTEGER, from_name TEXT, into_name TEXT,
+  data       TEXT NOT NULL,
+  created_at REAL,
+  undone     INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
 
@@ -113,7 +124,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys=ON")
     con.executescript(SCHEMA)
     cols = {r[1] for r in con.execute("PRAGMA table_info(ingredients)")}
-    for col, ddl in (("category", "TEXT"), ("cat_src", "TEXT"), ("rel_checked", "INTEGER NOT NULL DEFAULT 0"), ("staple", "INTEGER NOT NULL DEFAULT 0"), ("keep", "INTEGER NOT NULL DEFAULT 0"), ("bookmark", "INTEGER NOT NULL DEFAULT 0")):   # added after the first release
+    for col, ddl in (("category", "TEXT"), ("cat_src", "TEXT"), ("rel_checked", "INTEGER NOT NULL DEFAULT 0"), ("staple", "INTEGER NOT NULL DEFAULT 0"), ("keep", "INTEGER NOT NULL DEFAULT 0"), ("bookmark", "INTEGER NOT NULL DEFAULT 0"), ("decayed", "REAL"), ("decayed_from", "TEXT")):   # added after the first release
         if col not in cols:
             con.execute(f"ALTER TABLE ingredients ADD COLUMN {col} {ddl}")
     rcols = {r[1] for r in con.execute("PRAGMA table_info(recipes)")}

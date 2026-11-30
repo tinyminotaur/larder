@@ -56,6 +56,7 @@ function groupsFor(items) {
 function subline(p) {
   const r = readiness(p.id), bits = [];
   if (p.recipes || r.total) bits.push(`${plural(r.total || p.recipes, "recipe")}`);
+  if (p.decayed && p.status === "check") bits.unshift(`<span class="stale" title="You marked it ${esc(p.decayed_from || "have")} a while ago, so it's back for a freshness check">freshness check</span>`);
   if (r.ready) bits.push(`<span class="ok">${r.ready} ready</span>`);
   else if (r.almost) bits.push(`<span class="warn">${r.almost} almost</span>`);
   const eq = (linkIdx.get(p.id) || []).filter((e) => e.state !== "rejected").length;
@@ -70,7 +71,7 @@ function rowHTML(p, card) {
   const open = ui.openRow === p.id, sel = ui.sel.has(p.id);
   const need = card && card.missing.some((m) => m.id === p.id);
   const sw = card && card.swaps.find((x) => x.id === p.id || x.using_id === p.id);
-  return `<div class="item ${sel ? "sel" : ""} ${need ? "need" : ""} ${open ? "open" : ""}" data-pid="${p.id}">
+  return `<div class="item ${sel ? "sel" : ""} ${need ? "need" : ""} ${open ? "open" : ""} ${ui.kfocus === p.id ? "kfocus" : ""}" data-pid="${p.id}">
     <button class="ribbon ${p.bookmark ? "on" : ""}" data-bookmark="${p.id}" aria-pressed="${p.bookmark}" title="${BM_TIP[p.bookmark ? 1 : 0]}">${ICON_RIBBON}</button>
     <div class="r1">
       <button class="tg cupboard ${p.staple ? "on" : ""}" data-staple="${p.id}" aria-pressed="${p.staple}" title="${STAPLE_TIP[p.staple ? 1 : 0]}">${p.staple ? ICON_CUPBOARD_DONE : ICON_CUPBOARD_ADD}</button>
@@ -123,8 +124,10 @@ function bannersHTML() {
   if (chk.length) {                                           // the walk-through list, and the one-tap Todoist task for it
     const done = new Set(S.check_task?.ids || []), fresh = chk.filter((p) => !done.has(p.id));
     const label = S.check_task?.n ? (fresh.length ? `Add ${fresh.length} new to today's task` : "In today's Todoist task ✓") : "Create Todoist task…";
-    out += `<div class="note check"><div class="nhead"><button class="gtoggle" data-pchip="s:check" title="Show just these"><span class="caret">▸</span><b>To check</b><span class="gn">${plural(chk.length, "item")} to look at in the cupboards</span></button>
-      <button class="btn mini ${fresh.length ? "primary" : ""}" data-check-task ${fresh.length ? "" : "disabled"} title="A task “check pantry for items”, due today, with these as subtasks">${label}</button></div></div>`;
+    const nDec = chk.filter((p) => p.decayed).length;
+    out += `<div class="note check"><div class="nhead"><button class="gtoggle" data-pchip="s:check" title="Show just these"><span class="caret">▸</span><b>To check</b><span class="gn">${plural(chk.length, "item")} to look at${nDec ? `, ${nDec} back for a freshness check` : ""}</span></button>
+      <span class="nbtns"><button class="btn mini" data-walk-check title="Go through them one at a time">▶ Walk them</button>
+      <button class="btn mini ${fresh.length ? "primary" : ""}" data-check-task ${fresh.length ? "" : "disabled"} title="A task “check pantry for items”, due today, with these as subtasks">${label}</button></span></div></div>`;
   }
   if (S.restock.length) {
     out += `<div class="note restock"><div class="nhead"><button class="gtoggle" data-toggle="restock"><span class="caret">${ui.restockOpen ? "▾" : "▸"}</span><b>Restock</b><span class="gn">${S.restock.length} staple${S.restock.length === 1 ? "" : "s"} running out</span></button>
@@ -142,6 +145,10 @@ function bannersHTML() {
         return `<li>${ico(a.icon)}<b>${esc(a.name)}</b> <span>=</span> ${ico(b.icon)}<b>${esc(b.name)}</b>
           <button class="btn mini" data-merge-pair="${drop.id}:${keep.id}" title="Fold ${esc(drop.name)} into ${esc(keep.name)}">Merge into ${esc(keep.name)}</button>
           <button class="btn mini" data-keep-pair="${a.id}:${b.id}" title="They stay separate, but count as interchangeable">Keep both</button></li>`; }).join("")}</ul>` : ""}</div>`;
+  }
+  if (S.merges?.length) {
+    out += `<div class="note merges"><div class="nhead"><button class="gtoggle" data-toggle="merges"><span class="caret">${ui.mergesOpen ? "▾" : "▸"}</span><b>Recent merges</b><span class="gn">${S.merges.length} you can undo</span></button></div>
+      ${ui.mergesOpen ? `<ul class="pairs">${S.merges.map((m) => `<li><b>${esc(m.from)}</b> <span>→</span> <b>${esc(m.into)}</b> <small class="gn">${ago(m.at)}</small><button class="btn mini" data-unmerge="${m.id}">Undo</button></li>`).join("")}</ul>` : ""}</div>`;
   }
   return out;
 }
@@ -161,6 +168,8 @@ function renderPantry() {
   $("#secMenu summary").textContent = ui.psections.size ? `Sections · ${ui.psections.size}` : "Sections";
   const active = ui.pstatus.size + ui.pflags.size + ui.psections.size + (ui.pq ? 1 : 0);
   $("#pReset").hidden = !active;
+  $("#decayBtn").textContent = `Freshness check: ${S.settings.decay ? "on" : "off"}`;
+  $("#walkBtn").textContent = `▶ Walk ${filtered(base).length}`;
   // scope chips
   const sc = [];
   if (ui.linked && effLayout() === "split" && !card && !ui.sel.size && !store.get("tipSel", false)) sc.push(`<span class="tip">Tip: tap an ingredient's name to see, on the right, the recipes that use it.</span>`);

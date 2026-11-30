@@ -493,3 +493,52 @@ def test_manual_kind_survives_resync(con):
     con.execute("UPDATE recipes SET kind='cook', kind_src='manual' WHERE uid='a'"); con.commit()
     _recipe(con, uid="a", name="Chocolate Chip Cookies")                     # same recipe arrives again from Paprika
     assert con.execute("SELECT kind, kind_src FROM recipes WHERE uid='a'").fetchone()[:] == ("cook", "manual")
+
+
+# ── round 2: freshness decay, reversible merges ──────────────────────────────
+def test_decay_moves_stale_perishables_to_check_and_leaves_shelf_stable_alone(con):
+    import time as _t
+    now = _t.time()
+    items = {n: pantry.ensure_ingredient(con, n) for n in ("spinach", "chicken thighs", "olive oil", "rice")}
+    for n, i in items.items():
+        con.execute("UPDATE ingredients SET status='have', updated_at=? WHERE id=?", (now - 20 * 86400, i))
+    con.execute("UPDATE ingredients SET status='low', updated_at=? WHERE id=?", (now - 1 * 86400, items["spinach"]))   # fresh: stays
+    con.commit()
+    moved = pantry.decay(con, now)
+    assert moved == ["chicken thighs"]                                       # produce 6d (spinach is only 1d old), meat 4d; oil & rice never
+    row = con.execute("SELECT status, decayed_from FROM ingredients WHERE id=?", (items["chicken thighs"],)).fetchone()
+    assert tuple(row) == ("check", "have")
+    todoist.set_status(con, items["chicken thighs"], "have")                # the user's answer clears the decay marker
+    assert con.execute("SELECT decayed FROM ingredients WHERE id=?", (items["chicken thighs"],)).fetchone()[0] is None
+
+
+def test_decay_can_be_turned_off(con):
+    import time as _t
+    i = pantry.ensure_ingredient(con, "milk")
+    con.execute("UPDATE ingredients SET status='have', updated_at=? WHERE id=?", (_t.time() - 99 * 86400, i))
+    db.kv_set(con, "decay_enabled", "0")
+    assert pantry.decay(con) == []
+
+
+def test_merge_then_undo_restores_everything(con):
+    _recipe(con, lines=("3 green onions", "2 scallions", "1 lime"))
+    green, scal = pantry.find_ingredient(con, "green onions")["id"], pantry.find_ingredient(con, "scallions")["id"]
+    lime = _ing(con, "lime")
+    pantry.set_flags(con, green, bookmark=True)
+    con.execute("UPDATE ingredients SET status='out' WHERE id=?", (green,))
+    pantry.add_link(con, green, lime, "pinch", "", "manual", "confirmed")
+    shoplist.add(con, [green])
+    con.commit()
+    before_lines = con.execute("SELECT pos, ingredient_id FROM recipe_lines ORDER BY pos").fetchall()
+    mid = pantry.merge(con, green, scal); con.commit()
+    assert pantry.find_ingredient(con, "green onions")["id"] == scal          # alias now resolves to scallions
+    pantry.unmerge(con, mid); con.commit()
+    g = pantry.find_ingredient(con, "green onions")
+    assert g["id"] == green and g["status"] == "out" and g["bookmark"] == 1
+    assert con.execute("SELECT pos, ingredient_id FROM recipe_lines ORDER BY pos").fetchall() == before_lines
+    assert con.execute("SELECT COUNT(*) FROM ingredient_links WHERE ingredient_id=? AND sub_id=?", (green, lime)).fetchone()[0] == 1
+    assert shoplist.listing(con)["drafts"][0]["ingredient_id"] == green
+    assert "green onions" not in json.loads(con.execute("SELECT aliases FROM ingredients WHERE id=?", (scal,)).fetchone()[0])
+    import pytest as _p
+    with _p.raises(pantry.UndoError):
+        pantry.unmerge(con, mid)                                              # can't undo twice

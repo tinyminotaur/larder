@@ -25,8 +25,12 @@ something out, and it's one tap from your shopping list. Check it off in Todoist
 - **Have / Low / Out / Check**, grouped by store section with friendly icons. Rows never jump around when you tap them, and
   every change has Undo.
 - **Staples** (cupboard icon) surface in a Restock panel when they run low. **Bookmarks** (ribbon) are a free "remember this" flag.
+- **Freshness check:** things you marked Have quietly come back to Check after a shelf life that fits their store section
+  (produce in about a week, pantry goods never), so the pantry stays honest without counting anything.
+- **Walk the pantry:** one item at a time, big buttons, keyboard (H L O C) and swipe. Back undoes. Keyboard shortcuts work in the list too (`?`).
 - **Check list** → one tap creates a "check pantry for items" Todoist task with each item as a subtask, for your walk to the cupboards.
-- Duplicates ("scallions" vs "green onions") are spotted and merged with your OK.
+- Duplicates ("scallions" vs "green onions") are spotted and merged with your OK, and every merge can be undone.
+- **Review substitutes** one at a time: keep, regrade, or "not a swap".
 
 **Side by side, linked**
 - On a wide screen the pantry and recipes sit next to each other. Select ingredients on the left and the right shows what
