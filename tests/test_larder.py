@@ -542,3 +542,31 @@ def test_merge_then_undo_restores_everything(con):
     import pytest as _p
     with _p.raises(pantry.UndoError):
         pantry.unmerge(con, mid)                                              # can't undo twice
+
+
+# ── round 3: cooking log, kid tag, trip unlocks ──────────────────────────────
+def test_made_it_feeds_cards_and_weekly_stats(con):
+    import time as _t
+    _recipe(con)
+    now = _t.time()
+    for t in (now - 2 * 3600, now - 30 * 86400):
+        con.execute("INSERT INTO cooks(recipe_uid, cooked_at) VALUES('r1', ?)", (t,))
+    con.commit()
+    c = pantry.recipe_cards(con)[0]
+    assert c["times_made"] == 2 and abs(c["last_made"] - (now - 2 * 3600)) < 1
+    s = pantry.cooking_stats(con, now)
+    assert s["last7"] == 1 and s["total"] == 2 and s["best_week"] >= 1
+
+
+def test_shopping_trip_unlock_is_recorded_once_per_trip(con):
+    from larder import server
+    _recipe(con)
+    for n in ("garlic", "rice"):
+        con.execute("UPDATE ingredients SET status='have' WHERE id=?", (_ing(con, n),))
+    con.commit()
+    before = server.ready_uids(con)
+    assert "r1" not in before                                   # lime still missing
+    con.execute("UPDATE ingredients SET status='have' WHERE id=?", (_ing(con, "lime"),)); con.commit()
+    server.note_unlocks(con, before, ["lime"], "todoist")
+    u = json.loads(db.kv_get(con, "unlocked"))
+    assert u["recipes"] == ["r1"] and u["items"] == ["lime"]

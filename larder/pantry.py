@@ -275,8 +275,25 @@ def decay(con, now: float | None = None) -> list[str]:
 STATE_ORDER = {"ready": 0, "almost": 1, "shopping": 2, "far": 3}
 
 
+def cooking_stats(con, now: float | None = None) -> dict:
+    """For the streak chip: cooked this week (Mon-Sun, local time) and in the last 7 days, and the best week so far."""
+    import datetime as _dt
+    now = now or time.time()
+    today = _dt.date.fromtimestamp(now)
+    week_start = _dt.datetime.combine(today - _dt.timedelta(days=today.weekday()), _dt.time()).timestamp()
+    rows = [r[0] for r in con.execute("SELECT cooked_at FROM cooks")]
+    weeks: dict[str, int] = {}
+    for t in rows:
+        d = _dt.date.fromtimestamp(t)
+        k = (d - _dt.timedelta(days=d.weekday())).isoformat()
+        weeks[k] = weeks.get(k, 0) + 1
+    return {"this_week": sum(1 for t in rows if t >= week_start), "last7": sum(1 for t in rows if t >= now - 7 * 86400),
+            "best_week": max(weeks.values(), default=0), "total": len(rows)}
+
+
 def recipe_cards(con, uid: str | None = None) -> list[dict]:
     lstate = list_states(con)
+    made = {r[0]: (r[1], r[2]) for r in con.execute("SELECT recipe_uid, MAX(cooked_at), COUNT(*) FROM cooks GROUP BY recipe_uid")}
     listed = set(lstate)
     ings = {r["id"]: dict(r) for r in con.execute("SELECT * FROM ingredients")}
     q = "SELECT * FROM recipes WHERE hidden=0" + (" AND uid=?" if uid else "")
@@ -320,7 +337,8 @@ def recipe_cards(con, uid: str | None = None) -> list[dict]:
             "favorite": bool(rec["on_favorites"]), "categories": json.loads(rec["categories"] or "[]"),
             "total_time": rec["total_time"], "required": len(required), "missing": missing, "low": low,
             "missing_on_list": on_list, "missing_drafts": n_draft, "state": card_state(len(missing), on_list), "swaps": swaps,
-            "kind": rec["kind"] or "cook", "ing_ids": required, "opt_ids": opt_ids, "rating_n": rec["rating"], "time": rec["total_time"] or rec["cook_time"] or "",
+            "kind": rec["kind"] or "cook", "kid": bool(rec["kid"]),
+            "last_made": made.get(rec["uid"], (None, 0))[0], "times_made": made.get(rec["uid"], (None, 0))[1], "ing_ids": required, "opt_ids": opt_ids, "rating_n": rec["rating"], "time": rec["total_time"] or rec["cook_time"] or "",
         })
     cards.sort(key=lambda c: (STATE_ORDER[c["state"]], len(c["missing"]), -c["rating"], c["name"].lower()))
     return cards

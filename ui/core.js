@@ -80,14 +80,14 @@ const ui = {
   pstatus: setOf("pstatus"), pflags: setOf("pflags"), psections: setOf("psections"),
   collapsed: store.get("collapsed", {}), openRow: null, frozen: {}, restockOpen: store.get("restockOpen", true), dupesOpen: false,
   // recipes view
-  rsort: store.get("rsort", "best"), rkind: ["all", "bake", "cook"].includes(store.get("rkind")) ? store.get("rkind") : "all", rstate: store.get("rstate", "all"), rfav: store.get("rfav", false), rcats: setOf("rcats"), rq: "",
+  rsort: store.get("rsort", "best"), rkind: ["all", "bake", "cook"].includes(store.get("rkind")) ? store.get("rkind") : "all", rkid: store.get("rkid", false), picksHidden: store.get("picksHidden", false), rstate: store.get("rstate", "all"), rfav: store.get("rfav", false), rcats: setOf("rcats"), rq: "",
   // links between the two sides
   sel: new Set(), selMode: store.get("selmode", "any"), openUid: null,
 };
 const persist = {
   layout: () => store.set("layout", ui.layout), linked: () => store.set("linked", ui.linked),
   pview: () => { store.set("pgroup", ui.pgroup); store.set("psort", ui.psort); store.set("pstatus", [...ui.pstatus]); store.set("pflags", [...ui.pflags]); store.set("psections", [...ui.psections]); },
-  rview: () => { store.set("rsort", ui.rsort); store.set("rkind", ui.rkind); store.set("rstate", ui.rstate); store.set("rfav", ui.rfav); store.set("rcats", [...ui.rcats]); store.set("selmode", ui.selMode); },
+  rview: () => { store.set("rsort", ui.rsort); store.set("rkind", ui.rkind); store.set("rkid", ui.rkid); store.set("picksHidden", ui.picksHidden); store.set("rstate", ui.rstate); store.set("rfav", ui.rfav); store.set("rcats", [...ui.rcats]); store.set("selmode", ui.selMode); },
 };
 const toggle = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
 const effLayout = () => (ui.layout === "split" && !wide() ? "recipes" : ui.layout);
