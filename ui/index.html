@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Larder</title>
+<script>/* served at / directly, or under /larder-app behind a reverse proxy: make every relative URL work in both */document.write('<base href="'+(location.pathname.indexOf("/larder-app")===0?"/larder-app/":"/")+'">')</script>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Larder</div>
+  <nav class="tabs" id="layoutTabs" role="tablist">
+    <button data-layout="split" class="only-wide" title="Pantry and recipes side by side">Split</button>
+    <button data-layout="recipes">Recipes</button>
+    <button data-layout="pantry">Pantry <span id="needsCheck" class="count" hidden title="Items on your check list"></span></button>
+  </nav>
+  <button id="linkBtn" class="linkbtn only-wide"></button>
+  <span class="spacer"></span>
+  <button id="listBtn" class="listbtn" title="Shopping list"><span class="cart-ic" id="headCart"></span><span id="listCount" class="redbadge" hidden></span></button>
+  <button id="syncBtn" class="sync"><span class="dot"></span><span id="syncLabel">…</span></button>
+</header>
+
+<div id="sendBar" class="sendbar" hidden></div>
+<div id="banner" class="banner" hidden></div>
+
+<main id="app" class="layout-split">
+  <section id="pantryPane" class="pane">
+    <div class="tools">
+      <div class="trow">
+        <input id="pq" type="search" placeholder="Search pantry   ( / )" autocomplete="off">
+        <button id="addToggle" class="btn" title="Add an item to your pantry">＋ Add</button>
+      </div>
+      <form id="addForm" class="add" hidden>
+        <input id="addName" placeholder="New pantry item (e.g. fish sauce)" autocomplete="off">
+        <button class="btn primary">Add</button>
+      </form>
+      <div class="trow views">
+        <label>Group <select id="pgroup"><option value="section">Store section</option><option value="status">Status</option><option value="staple">Staples</option><option value="usage">How often used</option><option value="none">None (flat list)</option></select></label>
+        <label>Sort <select id="psort"><option value="az">A–Z</option><option value="used">Most used</option><option value="recent">Recently changed</option></select></label>
+        <details id="secMenu" class="menu"><summary>Sections</summary><div id="secList" class="menubody"></div></details>
+        <button id="pReset" class="link" hidden>Reset filters</button>
+      </div>
+      <div class="chips pchips" id="pChips"></div>
+      <div id="pScope" class="scope" hidden></div>
+    </div>
+    <div id="pBanners"></div>
+    <div id="pantry"></div>
+    <datalist id="ingNames"></datalist>
+  </section>
+
+  <section id="recipePane" class="pane">
+    <div id="recipeList">
+      <div class="tools">
+        <div class="trow">
+          <input id="q" type="search" placeholder="Search recipes or ingredients" autocomplete="off">
+          <button id="favToggle" class="chip toggle" aria-pressed="false">★ Favorites</button>
+        </div>
+        <div class="trow views">
+          <label>Sort <select id="rsort"><option value="best">Best match</option><option value="missing">Fewest missing</option><option value="az">A–Z</option><option value="rating">Rating</option><option value="time">Quickest</option></select></label>
+          <details id="catMenu" class="menu"><summary>Categories</summary><div id="catList" class="menubody"></div></details>
+          <label>Allow substitutes <select id="swapSel"><option value="same">Identical items only</option><option value="good">+ near-identical swaps</option><option value="ok">+ noticeable swaps</option><option value="pinch">+ emergency swaps</option></select></label>
+          <button id="swapHelp" class="link" type="button">What's this?</button>
+        </div>
+        <div id="swapHint" class="helpbox" hidden>
+          <b>Allow substitutes</b> decides what counts as "having" an ingredient when you're out of it but own a stand-in. Example: a recipe wants ground beef and you have ground turkey.
+          <ul>
+            <li><b>Identical items only</b>: the same thing under another name (scallions = green onions).</li>
+            <li><b>+ near-identical</b> <i>(default)</i>: swaps most cooks wouldn't notice (red onion for onion, shallot for yellow onion).</li>
+            <li><b>+ noticeable</b>: works but changes the dish (ground turkey for ground beef, greek yogurt for sour cream).</li>
+            <li><b>+ emergency</b>: only if you're desperate.</li>
+          </ul>
+          Looser = more recipes show as Ready or Almost. A card says "Using a swap" when it's relying on one, so you can always see.
+        </div>
+        <div class="chips" id="stateChips"></div>
+        <div class="chips kindchips" id="kindChips"></div>
+        <div id="rScope" class="scope" hidden></div>
+      </div>
+      <div id="cards" class="cards"></div>
+      <p id="emptyRecipes" class="empty" hidden></p>
+    </div>
+    <article id="detailPane" class="detail-pane" hidden></article>
+  </section>
+</main>
+
+<footer class="foot"><button id="feedbackBtn" class="link">Feedback</button> · <span class="credit">Icons: Fluent Emoji, MIT</span></footer>
+
+<div id="scrim" hidden></div>
+<article id="sheet" class="sheet" aria-modal="true" role="dialog" hidden></article>
+<div id="drawerScrim" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-label="Shopping list"></aside>
+<dialog id="confirm"></dialog>
+<div id="toast" class="toast" hidden></div>
+
+<script src="assets/core.js"></script>
+<script src="assets/pantry.js"></script>
+<script src="assets/recipes.js"></script>
+<script src="assets/shop.js"></script>
+<script src="assets/main.js"></script>
+</body>
+</html>

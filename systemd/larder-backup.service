@@ -1,0 +1,7 @@
+# Reference copy. Installed as a USER unit: ~/.config/systemd/user/larder-backup.service
+[Unit]
+Description=Larder nightly backup
+
+[Service]
+Type=oneshot
+ExecStart=%h/projects/larder/scripts/backup.sh

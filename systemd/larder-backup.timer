@@ -1,0 +1,10 @@
+# Reference copy. Installed as a USER unit: ~/.config/systemd/user/larder-backup.timer
+[Unit]
+Description=Larder backup, nightly
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
