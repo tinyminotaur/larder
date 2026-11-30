@@ -5,7 +5,11 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const api = async (path, body) => {
   const r = await fetch("api/" + path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) { let m = await r.text(); try { m = JSON.parse(m).detail || m; } catch {} throw new Error(m); }
+  if (!r.ok) {
+    let m = await r.text();
+    try { const d = JSON.parse(m).detail; m = Array.isArray(d) ? d.map((x) => x.msg).join("; ") : d || m; } catch {}
+    throw new Error(m);
+  }
   return r.status === 204 ? null : r.json();
 };
 const track = (kind, data = "") => { try { navigator.sendBeacon?.("api/event", new Blob([JSON.stringify({ kind, data: String(data) })], { type: "application/json" })); } catch {} };
@@ -80,14 +84,14 @@ const ui = {
   pstatus: setOf("pstatus"), pflags: setOf("pflags"), psections: setOf("psections"),
   collapsed: store.get("collapsed", {}), openRow: null, frozen: {}, restockOpen: store.get("restockOpen", true), dupesOpen: false,
   // recipes view
-  rsort: store.get("rsort", "best"), rkind: ["all", "bake", "cook"].includes(store.get("rkind")) ? store.get("rkind") : "all", rkid: store.get("rkid", false), picksHidden: store.get("picksHidden", false), rstate: store.get("rstate", "all"), rfav: store.get("rfav", false), rcats: setOf("rcats"), rq: "",
+  rsort: store.get("rsort", "best"), rkind: ["all", "bake", "cook"].includes(store.get("rkind")) ? store.get("rkind") : "all", rkid: store.get("rkid", false), rplan: store.get("rplan", false), picksHidden: store.get("picksHidden", false), rstate: store.get("rstate", "all"), rfav: store.get("rfav", false), rcats: setOf("rcats"), rq: "",
   // links between the two sides
   sel: new Set(), selMode: store.get("selmode", "any"), openUid: null,
 };
 const persist = {
   layout: () => store.set("layout", ui.layout), linked: () => store.set("linked", ui.linked),
   pview: () => { store.set("pgroup", ui.pgroup); store.set("psort", ui.psort); store.set("pstatus", [...ui.pstatus]); store.set("pflags", [...ui.pflags]); store.set("psections", [...ui.psections]); },
-  rview: () => { store.set("rsort", ui.rsort); store.set("rkind", ui.rkind); store.set("rkid", ui.rkid); store.set("picksHidden", ui.picksHidden); store.set("rstate", ui.rstate); store.set("rfav", ui.rfav); store.set("rcats", [...ui.rcats]); store.set("selmode", ui.selMode); },
+  rview: () => { store.set("rsort", ui.rsort); store.set("rkind", ui.rkind); store.set("rkid", ui.rkid); store.set("rplan", ui.rplan); store.set("picksHidden", ui.picksHidden); store.set("rstate", ui.rstate); store.set("rfav", ui.rfav); store.set("rcats", [...ui.rcats]); store.set("selmode", ui.selMode); },
 };
 const toggle = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
 const effLayout = () => (ui.layout === "split" && !wide() ? "recipes" : ui.layout);

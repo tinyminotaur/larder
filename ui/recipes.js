@@ -11,7 +11,7 @@ const KIND_LABEL = { bake: "Bake", cook: "Cook" };
 const KIND_TIP = { all: "Every recipe", bake: "Baked goods: bread, buns, muffins, cakes, cookies, pies, pastries", cook: "Everything else: meals, soups, sauces, and oven dinners that aren't a baked good" };
 function baseCards() {                                       // every filter except bake/cook and the ready/almost state
   const q = ui.rq.trim().toLowerCase(), useSel = ui.linked && ui.sel.size, anyFav = S.cards.some((c) => c.favorite);
-  let list = S.cards.filter((c) => (!ui.rfav || !anyFav || c.favorite) && (!ui.rkid || c.kid)
+  let list = S.cards.filter((c) => (!ui.rfav || !anyFav || c.favorite) && (!ui.rkid || c.kid) && (!ui.rplan || inPlan(c.uid))
     && (!ui.rcats.size || c.categories.some((x) => ui.rcats.has(x)))
     && (!q || c.name.toLowerCase().includes(q) || c.categories.some((x) => x.toLowerCase().includes(q)) || c.missing.some((m) => m.name.includes(q))
         || c.ing_ids.some((id) => P.get(id)?.name.includes(q))));
@@ -64,7 +64,7 @@ function cardHTML(c) {
   const open = ui.openUid === c.uid;
   return `<button class="card ${c.state} ${unsent ? "unsent" : ""} ${open ? "open" : ""}" data-uid="${esc(c.uid)}">
     <div class="ph">${c.photo ? `<img loading="lazy" src="photos/${esc(c.photo)}" alt="">` : `${placeholderHTML(c)}`}
-      <span class="badge">${badge}</span>${c.favorite ? '<span class="fav">★</span>' : ""}${c.kid ? '<span class="kidb" title="Kid approved">👧</span>' : ""}</div>
+      <span class="badge">${badge}</span>${c.favorite ? '<span class="fav">★</span>' : ""}${c.kid ? '<span class="kidb" title="Kid approved">👧</span>' : ""}${inPlan(c.uid) ? '<span class="planb" title="In this week\'s plan">📅</span>' : ""}</div>
     <div class="body"><h3>${esc(c.name)}</h3><div class="meta">${starsHTML(c.rating)}${starsHTML(c.rating) ? " " : ""}${esc(meta)}</div>
       ${c._m?.length ? `<div class="uses">uses ${c._m.map((id) => esc(P.get(id)?.name)).join(", ")}</div>` : ""}
       ${sw.length ? `<div class="swapline"><b>Using a swap:</b> ${sw.slice(0, 2).map((s) => `${esc(s.using)} for ${esc(s.name)}`).join("; ")}</div>` : ""}
@@ -96,9 +96,11 @@ function renderRecipes() {
   base.forEach((c) => kn[c.kind]++);
   const nKid = S.cards.filter((c) => c.kid).length;
   $("#kindChips").innerHTML = ["all", "bake", "cook"].map((k) => `<button class="chip ${ui.rkind === k ? "on" : ""}" data-rkind="${k}" title="${esc(KIND_TIP[k])}">${k === "all" ? "Any kind" : KIND_LABEL[k]}<span class="n">${kn[k]}</span></button>`).join("")
+    + `<button class="chip toggle" data-rplan aria-pressed="${ui.rplan}" title="Recipes you planned for this week">📅 This week<span class="n">${(S.plan || []).length}</span></button>`
     + (nKid || ui.rkid ? `<button class="chip toggle" data-rkid aria-pressed="${ui.rkid}" title="Recipes you tagged as kid approved">👧 Kid approved<span class="n">${nKid}</span></button>` : "");
   $("#streak").innerHTML = streakHTML();
-  $("#picks").innerHTML = picksHTML();
+  $("#picks").innerHTML = ui.rplan ? "" : picksHTML();
+  $("#planBar").innerHTML = planBarHTML();
   const pool = visibleCards(), n = { all: pool.length, ready: 0, almost: 0, shopping: 0, far: 0 };
   pool.forEach((c) => n[c.state]++);
   $("#stateChips").innerHTML = ["all", "ready", "almost", "shopping"].map((k) =>
@@ -155,6 +157,8 @@ function recipeHTML(d, inPane) {
     <div class="sum ${d.state}">${summary(d)}</div>
     <div class="actions">
       <button class="btn primary" data-act="add" ${toAdd.length ? "" : "disabled"}>${toAdd.length ? `Add ${toAdd.length} missing to shopping list` : d.missing.length ? "Missing items are already on your list" : "Nothing to buy"}</button>
+      <button class="btn" data-act="cookmode" title="Full screen, one step at a time, with timers. The screen stays awake">👩‍🍳 Cook mode</button>
+      <button class="btn ${inPlan(d.uid) ? "on" : ""}" data-act="plan" aria-pressed="${inPlan(d.uid)}">📅 ${inPlan(d.uid) ? "In this week" : "Add to this week"}</button>
       <button class="btn" data-act="made" title="Log that you cooked this. Then tell Larder if anything ran out">✓ Made it</button>
       <button class="btn ${d.kid ? "on" : ""}" data-act="kid" aria-pressed="${d.kid}" title="Tag it as a recipe the kids like">👧 ${d.kid ? "Kid approved" : "Kid approved?"}</button>
       ${d.missing_drafts ? `<button class="btn" data-open-list>Review &amp; send to Todoist…</button>` : ""}

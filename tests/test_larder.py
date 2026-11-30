@@ -570,3 +570,31 @@ def test_shopping_trip_unlock_is_recorded_once_per_trip(con):
     server.note_unlocks(con, before, ["lime"], "todoist")
     u = json.loads(db.kv_get(con, "unlocked"))
     assert u["recipes"] == ["r1"] and u["items"] == ["lime"]
+
+
+# ── round 4: weekly plan, snap ───────────────────────────────────────────────
+def test_plan_shop_merges_the_weeks_missing_items_into_drafts(con, monkeypatch):
+    from larder import server
+    _recipe(con, uid="a", lines=("1 lime", "1 cup rice"), name="Rice Bowl")
+    _recipe(con, uid="b", lines=("1 lime", "2 cloves garlic"), name="Garlic Lime")
+    _recipe(con, uid="c", lines=("1 egg",), name="Not planned")
+    con.execute("UPDATE ingredients SET status='have' WHERE name='rice'")
+    for u in ("a", "b"):
+        con.execute("INSERT INTO plan(recipe_uid, added_at) VALUES(?, 0)", (u,))
+    con.commit()
+    monkeypatch.setattr(server, "conn", lambda: __import__("contextlib").nullcontext(con))
+    r = server.plan_shop()
+    assert sorted(r["added"]) == ["garlic", "lime"]                         # lime once, egg not at all
+    lime = next(d for d in shoplist.listing(con)["drafts"] if d["name"] == "lime")
+    assert lime["note"] == "This week: Rice Bowl, Garlic Lime" and lime["source"] == "plan"
+
+
+def test_snap_matches_pantry_names_aliases_and_new_items(con):
+    from larder import snap
+    pantry.ensure_ingredient(con, "milk"); pantry.ensure_ingredient(con, "scallions")
+    pantry.add_alias(con, pantry.find_ingredient(con, "scallions")["id"], "green onions"); con.commit()
+    fake = lambda img, mime, names: 'Here you go: {"kind": "receipt", "items": [{"name": "whole milk", "match": "milk"}, {"name": "green onions", "match": null}, {"name": "kimchi", "match": null}, {"name": "milk", "match": "milk"}]}'
+    r = snap.analyze(con, "AAAA", llm=fake)
+    assert r["kind"] == "receipt"
+    got = {(i["name"], i["pantry_name"]) for i in r["items"]}
+    assert got == {("whole milk", "milk"), ("green onions", "scallions"), ("kimchi", None)}   # duplicate milk collapsed

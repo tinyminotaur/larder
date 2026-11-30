@@ -54,3 +54,11 @@
 - **Shopping-trip payoff:** when a Todoist sync or "got it" turns recipes Ready, the server records the unlock. The UI celebrates once per trip (seen is stored server-side, so it shows on the first device only), with a rain of the bought items' icons. It respects reduced motion.
 - **Small touches:** icon-collage placeholders built from the recipe's own ingredients, Paprika star ratings on cards, a health ring per store section, 🎲 Surprise me, and a Larder-only kid-approved tag and filter.
 **Rejected:** shake-to-roulette on phones (iOS motion permission prompts for a toy feature), and per-browser "seen" for celebrations (you'd get each one twice).
+
+## 2026-11-30 — Round 4: this week's plan, cook mode, snap to update, installable app
+**Chose:**
+- **Plan inside Larder, not Paprika's planner.** Paprika's planner can be read (`/v2/sync/meals/`), but its last entry is from June 2024, so importing from it would add nothing. A plan is just a set of recipes. "Add N to list" turns everything they're missing into drafts, each noting which recipes need it, behind a confirm that lists every item. Clearing the week can be undone.
+- **Cook mode:** step by step at a large size, the screen kept awake (Wake Lock, re-taken when the tab comes back), and timers parsed from the step text. A range rings at its upper bound, and a finished timer beeps, vibrates and toasts. The ingredient page scales the leading amount and any bracketed metric or imperial amount (×½ to ×3) and can be ticked off as you gather things.
+- **Snap to update:** the browser downscales the photo, a vision model on OpenRouter lists the grocery items once (the photo is not stored), and Larder matches them to pantry names and aliases. The user reviews every match (Have / Low / Skip; new items default to Skip) and nothing changes until they press Apply. Status changes can be undone.
+- **Installable app:** manifest, icons (jar plus produce, rendered from the Fluent set by `scripts/build_app_icons.py`), and a **network-first** service worker. A deploy always shows on the next load. The cache is only used when the network is gone, and the page then says it is offline.
+**Rejected:** a cache-first service worker (stale UI after deploys) and importing from Paprika's meal planner (unused since 2024).

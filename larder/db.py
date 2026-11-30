@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS cooks (
   cooked_at  REAL NOT NULL
 );
 
+-- "This week": recipes planned for the week
+CREATE TABLE IF NOT EXISTS plan (
+  recipe_uid TEXT PRIMARY KEY,
+  added_at   REAL
+);
+
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
 

@@ -2,7 +2,12 @@
 // Larder UI, part 5: load, layout, events.
 
 async function load() {
-  try { S = await api("state"); } catch (e) { toast("Couldn't load: " + e.message); return; }
+  try {
+    const r = await fetch("api/state");
+    if (!r.ok) throw new Error(`${r.status}`);
+    $("#offline").hidden = r.headers.get("X-Larder-Offline") !== "1";
+    S = await r.json();
+  } catch (e) { toast("Couldn't load: " + e.message); return; }
   reindex();
   for (const id of [...ui.sel]) if (!P.has(id)) ui.sel.delete(id);
   if (ui.openUid && !C.has(ui.openUid)) { closeRecipe(); }
@@ -53,6 +58,22 @@ document.addEventListener("click", async (ev) => {
   if (!t) return;
   const D = t.dataset;
   if (D.q) return qAct(D.q);
+  if ("cclose" in D) return closeCook();
+  if (D.cnav) return cookNav(+D.cnav);
+  if (D.cscale) { CM.scale = +D.cscale; return renderCook(); }
+  if (D.cgot) { const k = +D.cgot; CM.got.has(k) ? CM.got.delete(k) : CM.got.add(k); return renderCook(); }
+  if (D.ctimer) return startTimer(+D.ctimer, D.clabel, CM.page);
+  if (D.timer) { const i = timers.findIndex((x) => String(x.id) === D.timer); if (i >= 0) timers.splice(i, 1); return renderTimers(); }
+  if ("rplan" in D) { ui.rplan = !ui.rplan; persist.rview(); return renderRecipes(); }
+  if ("planShop" in D) return planShop();
+  if ("planClear" in D) {
+    const r = await api("plan/clear", {});
+    toast(`Cleared ${plural(r.cleared.length, "recipe")} from this week`, 7000, async () => { for (const u of r.cleared) await api("plan/" + encodeURIComponent(u), { on: true }); load(); });
+    return load();
+  }
+  if (D.snapc) { SNAP.choice[t.closest("[data-snapi]").dataset.snapi] = D.snapc; return renderSnap(); }
+  if ("snapApply" in D) return snapApply();
+  if ("snapCancel" in D) { $("#snapReview").hidden = true; return; }
   if ("closeCelebrate" in D) { $("#celebrate").hidden = true; $("#celebrate").innerHTML = ""; if (D.uid) return openRecipe(D.uid); return; }
   if (t.classList.contains("pick") && D.uid) return openRecipe(D.uid);
   if (t.id === "rouletteBtn") { if (ui.picksHidden) { ui.picksHidden = false; persist.rview(); renderRecipes(); } return roulette(); }
@@ -176,6 +197,13 @@ document.addEventListener("click", async (ev) => {
       $("#cookBox").innerHTML = cookBoxHTML(ui.detail || d); $("#cookBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
+    if (D.act === "cookmode") return openCook(d);
+    if (D.act === "plan") {
+      const on = !inPlan(d.uid);
+      await api("plan/" + encodeURIComponent(d.uid), { on });
+      toast(on ? "Added to this week 📅" : "Removed from this week", 4000, async () => { await api("plan/" + encodeURIComponent(d.uid), { on: !on }); load(); });
+      return load();
+    }
     if (D.act === "kid") { await api(`recipe/${encodeURIComponent(d.uid)}/kid`, { kid: !d.kid }); toast(d.kid ? "Kid-approved tag removed" : "Tagged kid approved 👧"); return load(); }
     if (D.act === "cooked-cancel") { $("#cookBox").innerHTML = ""; return; }
     if (D.act === "cooked-save") {
@@ -212,6 +240,7 @@ document.addEventListener("change", async (e) => {
 $("#pq").addEventListener("input", (e) => { ui.pq = e.target.value; resetFrozen(); renderPantry(); });
 $("#q").addEventListener("input", (e) => { ui.rq = e.target.value; renderRecipes(); });
 
+document.addEventListener("change", (e) => { if (e.target.id === "snapFile") { snapFile(e.target.files[0]); e.target.value = ""; } });
 document.addEventListener("submit", async (e) => {
   const f = e.target;
   if (f.id === "paprikaForm") {
@@ -255,6 +284,7 @@ document.addEventListener("submit", async (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (qOpenNow()) { if (qKey(e)) e.preventDefault(); return; }
+  if (CM.d) { if (cookKey(e)) e.preventDefault(); return; }
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && $("#confirm").open !== true && listKey(e)) { e.preventDefault(); return; }
   if (e.key === "/" && !typing) { e.preventDefault(); (effLayout() === "recipes" ? $("#q") : $("#pq")).focus(); return; }
@@ -272,3 +302,4 @@ setInterval(() => { if (!document.hidden && !ui.openUid && !document.activeEleme
 
 load();
 track("open");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
