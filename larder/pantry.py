@@ -163,16 +163,28 @@ def confirm_pair(con, a: int, b: int) -> None:
                 (a, b, b, a))
 
 
-def merge(con, from_id: int, into_id: int) -> None:
-    """Fold one ingredient into another: recipes, list items, aliases and status follow. Links to/from it are dropped."""
+def merge(con, from_id: int, into_id: int) -> int | None:
+    """Fold one ingredient into another: recipes, list items, aliases and status follow. Links to/from it are dropped.
+    Everything needed to reverse it is recorded in `merges`; returns that row's id (for Undo)."""
     if from_id == into_id:
-        return
+        return None
     f = con.execute("SELECT * FROM ingredients WHERE id=?", (from_id,)).fetchone()
     t = con.execute("SELECT * FROM ingredients WHERE id=?", (into_id,)).fetchone()
     if not f or not t:
-        return
+        return None
+    hist = {
+        "from": dict(f),
+        "into_before": {k: t[k] for k in ("status", "staple", "bookmark", "section_id", "aliases", "updated_at", "decayed", "decayed_from")},
+        "lines": [[r[0], r[1]] for r in con.execute("SELECT recipe_uid, pos FROM recipe_lines WHERE ingredient_id=?", (from_id,))],
+        "list_items": [r[0] for r in con.execute("SELECT task_id FROM list_items WHERE ingredient_id=?", (from_id,))],
+        "shop_items": [r[0] for r in con.execute("SELECT id FROM shop_items WHERE ingredient_id=?", (from_id,))],
+        "links": [dict(r) for r in con.execute("SELECT * FROM ingredient_links WHERE ingredient_id=? OR sub_id=?", (from_id, from_id))],
+    }
+    cur = con.execute("INSERT INTO merges(from_id,into_id,from_name,into_name,data,created_at) VALUES(?,?,?,?,?,?)",
+                      (from_id, into_id, f["name"], t["name"], json.dumps(hist), time.time()))
     con.execute("UPDATE recipe_lines SET ingredient_id=? WHERE ingredient_id=?", (into_id, from_id))
     con.execute("UPDATE list_items SET ingredient_id=? WHERE ingredient_id=?", (into_id, from_id))
+    con.execute("UPDATE shop_items SET ingredient_id=? WHERE ingredient_id=?", (into_id, from_id))
     if t["status"] == "unknown" and f["status"] != "unknown":
         con.execute("UPDATE ingredients SET status=?, updated_at=? WHERE id=?", (f["status"], time.time(), into_id))
     for flag in ("staple", "bookmark"):
@@ -184,6 +196,80 @@ def merge(con, from_id: int, into_id: int) -> None:
     add_alias(con, into_id, f["name"])
     for a in json.loads(f["aliases"] or "[]"):
         add_alias(con, into_id, a)
+    return cur.lastrowid
+
+
+class UndoError(RuntimeError):
+    pass
+
+
+def unmerge(con, merge_id: int) -> str:
+    """Reverse a merge: the folded-in ingredient comes back with its recipes, list items, links and flags."""
+    m = con.execute("SELECT * FROM merges WHERE id=?", (merge_id,)).fetchone()
+    if not m:
+        raise UndoError("No such merge")
+    if m["undone"]:
+        raise UndoError("Already undone")
+    if not con.execute("SELECT 1 FROM ingredients WHERE id=?", (m["into_id"],)).fetchone():
+        raise UndoError(f"Can't undo: {m['into_name']} has since been merged or removed")
+    d = json.loads(m["data"])
+    f = d["from"]
+    cols = [r[1] for r in con.execute("PRAGMA table_info(ingredients)")]
+    keep = {k: v for k, v in f.items() if k in cols}
+    if con.execute("SELECT 1 FROM ingredients WHERE id=?", (f["id"],)).fetchone():
+        keep.pop("id")                                       # its old id got reused: come back under a new one
+    if con.execute("SELECT 1 FROM ingredients WHERE name=? COLLATE NOCASE", (f["name"],)).fetchone():
+        raise UndoError(f"Can't undo: there is already an item called {f['name']}")
+    cur = con.execute(f"INSERT INTO ingredients({','.join(keep)}) VALUES({','.join('?' * len(keep))})", list(keep.values()))
+    new_id = keep.get("id", cur.lastrowid)
+    for uid, pos in d["lines"]:
+        con.execute("UPDATE recipe_lines SET ingredient_id=? WHERE recipe_uid=? AND pos=? AND ingredient_id=?", (new_id, uid, pos, m["into_id"]))
+    for tid in d["list_items"]:
+        con.execute("UPDATE list_items SET ingredient_id=? WHERE task_id=?", (new_id, tid))
+    for sid in d["shop_items"]:
+        con.execute("UPDATE shop_items SET ingredient_id=? WHERE id=?", (new_id, sid))
+    for l in d["links"]:
+        a = new_id if l["ingredient_id"] == f["id"] else l["ingredient_id"]
+        b = new_id if l["sub_id"] == f["id"] else l["sub_id"]
+        if con.execute("SELECT 1 FROM ingredients WHERE id=?", (a,)).fetchone() and con.execute("SELECT 1 FROM ingredients WHERE id=?", (b,)).fetchone():
+            con.execute("INSERT OR IGNORE INTO ingredient_links(ingredient_id,sub_id,quality,note,src,state,created_at) VALUES(?,?,?,?,?,?,?)",
+                        (a, b, l["quality"], l["note"], l["src"], l["state"], l["created_at"]))
+    ib = d["into_before"]
+    con.execute("UPDATE ingredients SET status=?, staple=?, bookmark=?, section_id=?, aliases=?, updated_at=?, decayed=?, decayed_from=? WHERE id=?",
+                (ib["status"], ib["staple"], ib["bookmark"], ib["section_id"], ib["aliases"], ib["updated_at"], ib.get("decayed"), ib.get("decayed_from"), m["into_id"]))
+    con.execute("UPDATE merges SET undone=1 WHERE id=?", (merge_id,))
+    return f["name"]
+
+
+def recent_merges(con, n: int = 10) -> list[dict]:
+    return [{"id": r["id"], "from": r["from_name"], "into": r["into_name"], "at": r["created_at"]}
+            for r in con.execute("SELECT * FROM merges WHERE undone=0 ORDER BY id DESC LIMIT ?", (n,))]
+
+
+# ── freshness ────────────────────────────────────────────────────────────────
+# Days an item marked Have/Low stays trusted before it comes back to Check. Sections not listed are shelf-stable and never decay.
+SHELF_DAYS = {"Produce": 6, "Meat & Seafood": 4, "Dairy & Eggs": 12, "Bakery & Bread": 6, "Snacks & Drinks": 45, "Sauces & Condiments": 120}
+
+
+def decay_enabled(con) -> bool:
+    return (db.kv_get(con, "decay_enabled") or "1") == "1"
+
+
+def decay(con, now: float | None = None) -> list[str]:
+    """Move stale Have/Low items to Check. Returns the names moved. Off when the user turns it off."""
+    if not decay_enabled(con):
+        return []
+    now = now or time.time()
+    moved = []
+    for r in con.execute("SELECT id, name, status, category, updated_at FROM ingredients WHERE basic=0 AND status IN ('have','low')").fetchall():
+        days = SHELF_DAYS.get(r["category"] or "Other")
+        if days and r["updated_at"] and now - r["updated_at"] > days * 86400:
+            con.execute("UPDATE ingredients SET status='check', decayed=?, decayed_from=?, updated_at=? WHERE id=?", (now, r["status"], now, r["id"]))
+            moved.append(r["name"])
+    if moved:
+        db.log_event(con, "decay", json.dumps(moved))
+        con.commit()
+    return moved
 
 
 STATE_ORDER = {"ready": 0, "almost": 1, "shopping": 2, "far": 3}
@@ -278,5 +364,5 @@ def pantry_list(con) -> list[dict]:
                     "basic": bool(r["basic"]), "on_list": r["id"] in listed, "list": lstate.get(r["id"]), "recipes": used.get(r["id"], 0),
                     "aliases": json.loads(r["aliases"] or "[]"), "section_id": r["section_id"],
                     "category": r["category"] or "Other", "icon": icon_for(r["name"], r["category"]),
-                    "updated": r["updated_at"] or 0})
+                    "updated": r["updated_at"] or 0, "decayed": r["decayed"], "decayed_from": r["decayed_from"]})
     return out

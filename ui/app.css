@@ -373,3 +373,33 @@ ul.mini small{max-width:45%}
 
 .helpbox{background:var(--accent-bg);border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:13px;line-height:1.45}
 .helpbox ul{margin:6px 0;padding-left:18px} .helpbox li{margin:2px 0}
+
+/* one-at-a-time screens */
+.queue{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 96%,#000);display:flex;justify-content:center;overflow:auto}
+.qwrap{width:min(560px,100%);padding:16px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.qtop{display:flex;align-items:center;gap:10px}.qtop b{flex:1;font-size:16px}.qprog{color:var(--mute);font-size:13px}
+.qbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.qbar i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.qcard{background:var(--tile);border-radius:18px;box-shadow:var(--shadow);padding:28px 20px;text-align:center;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;touch-action:pan-y}
+.qcard h2{font-size:24px;line-height:1.25;margin:4px 0 0}
+.qcard.done{margin-top:12vh}.qbig{font-size:48px}
+.ico.xl{width:88px;height:88px}
+.qsub{color:var(--mute);margin:0;font-size:14px}.qnow{margin:6px 0 0;font-size:14px}
+.st{padding:1px 8px;border-radius:999px;font-size:13px}.st.have{background:var(--ready-bg);color:var(--ready)}.st.low{background:var(--almost-bg);color:var(--almost)}
+.st.out{background:var(--out-bg);color:var(--out)}.st.check,.st.unknown{background:var(--unk-bg);color:var(--mute)}
+.qtag{font-size:12px;font-weight:700;color:var(--staple);border:1px solid var(--staple);border-radius:999px;padding:0 8px}
+.qpair{display:flex;align-items:center;gap:14px}.qeq{font-weight:800;color:var(--mute);font-size:18px}
+.qbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.qb{display:flex;flex-direction:column;align-items:center;gap:3px;padding:14px 6px;border-radius:14px;border:1.5px solid var(--line);background:var(--tile);font-size:16px}
+.qb kbd,.qnav kbd,.keys kbd{font:600 11px ui-monospace,monospace;color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.qb.st-have{border-color:var(--ready)}.qb.st-have b{color:var(--ready)}.qb.st-low{border-color:var(--almost)}.qb.st-low b{color:var(--almost)}
+.qb.st-out{border-color:var(--out)}.qb.st-out b{color:var(--out)}.qb.st-check{border-color:var(--shop)}.qb.st-check b{color:var(--shop)}
+.qb.grade{padding:9px 6px;font-size:14px}
+.qb:active{transform:scale(.97)}
+.qnav{display:flex;justify-content:space-between;align-items:center;gap:8px}.qhint{color:var(--mute);font-size:12px;text-align:center}
+.qnav .link:disabled{opacity:.35}
+/* keyboard focus in the pantry list; freshness marker; misc */
+.item.kfocus{outline:2px solid var(--accent);outline-offset:2px}
+.stale{color:var(--shop);font-weight:700}
+.nbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.note.merges{border-left:4px solid var(--mute)}
+.keys{border-collapse:collapse;font-size:14px}.keys td{padding:4px 8px}.keys td:first-child{white-space:nowrap}

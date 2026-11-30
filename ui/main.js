@@ -51,6 +51,22 @@ document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("button, #scrim, #drawerScrim");
   if (!t) return;
   const D = t.dataset;
+  if (D.q) return qAct(D.q);
+  if (t.id === "walkBtn") return startWalk();
+  if ("walkCheck" in D) return startWalk(S.pantry.filter((p) => p.status === "check" && !p.basic).sort((a, b) => S.categories.indexOf(a.category) - S.categories.indexOf(b.category) || a.name.localeCompare(b.name)).map((p) => p.id));
+  if (t.id === "swapReviewBtn") return startSwapReview();
+  if (t.id === "keysBtn") return showShortcuts();
+  if (t.id === "decayBtn") {
+    const on = !S.settings.decay;
+    await api("settings", { decay: on });
+    toast(on ? "Freshness check on: perishables come back to Check after their shelf life" : "Freshness check off", 4500);
+    return load();
+  }
+  if (D.unmerge) {
+    try { const r = await api(`merges/${D.unmerge}/undo`, {}); toast(`Restored ${r.restored}`, 4000); } catch (e) { toast(e.message, 5000); }
+    return load();
+  }
+  if (D.toggle === "merges") { ui.mergesOpen = !ui.mergesOpen; return renderPantry(); }
   // layout / header
   if (D.layout) return changeLayout(D.layout);
   if (t.id === "linkBtn") { ui.linked = !ui.linked; if (!ui.linked) ui.sel.clear(); persist.linked(); render(); return; }
@@ -94,7 +110,10 @@ document.addEventListener("click", async (ev) => {
   if (D.mergePair) {
     const [drop, keep] = D.mergePair.split(":").map(Number);
     const ok = await confirmDialog("Merge these?", `<p>Fold <b>${esc(P.get(drop)?.name)}</b> into <b>${esc(P.get(keep)?.name)}</b>. Recipes using the first will use the second, and its name is remembered as an alias. This can't be undone from here.</p>`, "Merge");
-    if (ok) { try { await api("merge", { from_id: drop, into_id: keep }); toast("Merged"); } catch (e) { toast(e.message); } load(); }
+    if (ok) {
+      try { const r = await api("merge", { from_id: drop, into_id: keep }); toast(`Merged ${P.get(drop)?.name} into ${P.get(keep)?.name}`, 7000, async () => { await api(`merges/${r.merge_id}/undo`, {}); load(); }); } catch (e) { toast(e.message); }
+      load();
+    }
     return;
   }
   if (D.keepPair) { const [a, b] = D.keepPair.split(":").map(Number); await api("link", { ingredient_id: a, sub_id: b, quality: "confirm" }); toast("Kept both, treated as interchangeable"); return load(); }
@@ -197,7 +216,10 @@ document.addEventListener("submit", async (e) => {
     if (!other) return toast("No pantry item with that name");
     if (other === +f.dataset.merge) return toast("That's the same item");
     const ok = await confirmDialog("Merge these?", `<p>Fold <b>${esc(P.get(+f.dataset.merge)?.name)}</b> into <b>${esc(P.get(other)?.name)}</b>. This can't be undone from here.</p>`, "Merge");
-    if (ok) { try { await api("merge", { from_id: +f.dataset.merge, into_id: other }); toast("Merged"); ui.openRow = null; } catch (err) { toast(err.message); } load(); }
+    if (ok) {
+      try { const r = await api("merge", { from_id: +f.dataset.merge, into_id: other }); toast("Merged", 7000, async () => { await api(`merges/${r.merge_id}/undo`, {}); load(); }); ui.openRow = null; } catch (err) { toast(err.message); }
+      load();
+    }
     return;
   }
   if (f.dataset.eqform) {
@@ -212,7 +234,9 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if (qOpenNow()) { if (qKey(e)) e.preventDefault(); return; }
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
+  if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && $("#confirm").open !== true && listKey(e)) { e.preventDefault(); return; }
   if (e.key === "/" && !typing) { e.preventDefault(); (effLayout() === "recipes" ? $("#q") : $("#pq")).focus(); return; }
   if (e.key === "Escape") {
     if (!$("#drawer").hidden) return closeDrawer();

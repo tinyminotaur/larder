@@ -104,7 +104,7 @@ class Todoist:
 def _restock(con, ing_id: int) -> None:
     still_open = con.execute("SELECT 1 FROM list_items WHERE ingredient_id=? AND state='open'", (ing_id,)).fetchone()
     if not still_open:
-        con.execute("UPDATE ingredients SET status='have', updated_at=? WHERE id=?", (time.time(), ing_id))
+        con.execute("UPDATE ingredients SET status='have', updated_at=?, decayed=NULL, decayed_from=NULL WHERE id=?", (time.time(), ing_id))
 
 
 def reconcile(con, client: Todoist | None = None) -> dict:
@@ -180,7 +180,7 @@ def default_section(con, client) -> str | None:
 
 def set_status(con, ing_id: int, status: str) -> dict:
     """Record a pantry change. Nothing here touches any shopping list: staples show in Restock and the user adds them on purpose."""
-    con.execute("UPDATE ingredients SET status=?, updated_at=? WHERE id=?", (status, time.time(), ing_id))
+    con.execute("UPDATE ingredients SET status=?, updated_at=?, decayed=NULL, decayed_from=NULL WHERE id=?", (status, time.time(), ing_id))
     db.log_event(con, "status", json.dumps({"id": ing_id, "status": status}))
     con.commit()
     return {"added": []}
