@@ -11,7 +11,7 @@ const KIND_LABEL = { bake: "Bake", cook: "Cook" };
 const KIND_TIP = { all: "Every recipe", bake: "Baked goods: bread, buns, muffins, cakes, cookies, pies, pastries", cook: "Everything else: meals, soups, sauces, and oven dinners that aren't a baked good" };
 function baseCards() {                                       // every filter except bake/cook and the ready/almost state
   const q = ui.rq.trim().toLowerCase(), useSel = ui.linked && ui.sel.size, anyFav = S.cards.some((c) => c.favorite);
-  let list = S.cards.filter((c) => (!ui.rfav || !anyFav || c.favorite)
+  let list = S.cards.filter((c) => (!ui.rfav || !anyFav || c.favorite) && (!ui.rkid || c.kid)
     && (!ui.rcats.size || c.categories.some((x) => ui.rcats.has(x)))
     && (!q || c.name.toLowerCase().includes(q) || c.categories.some((x) => x.toLowerCase().includes(q)) || c.missing.some((m) => m.name.includes(q))
         || c.ing_ids.some((id) => P.get(id)?.name.includes(q))));
@@ -60,12 +60,12 @@ function cardHTML(c) {
   const sw = c.swaps.filter((s) => s.quality !== "same");
   const unsent = c.state === "shopping" && c.missing_drafts > 0;
   const badge = c.state === "ready" ? (sw.length ? "Ready · with swap" : "Ready to cook") : c.state === "shopping" ? `${c.missing.length} on your list${unsent ? " · not sent" : ""}` : `Missing ${c.missing.length}`;
-  const meta = [c.kind === "bake" ? "Bake" : "", plural(c.required, "ingredient"), c.total_time].filter(Boolean).join(" · ");
+  const meta = [c.kind === "bake" ? "Bake" : "", plural(c.required, "ingredient"), c.total_time, madeText(c)].filter(Boolean).join(" · ");
   const open = ui.openUid === c.uid;
   return `<button class="card ${c.state} ${unsent ? "unsent" : ""} ${open ? "open" : ""}" data-uid="${esc(c.uid)}">
-    <div class="ph">${c.photo ? `<img loading="lazy" src="photos/${esc(c.photo)}" alt="">` : `<div class="noimg">${esc(c.name[0] || "?")}</div>`}
-      <span class="badge">${badge}</span>${c.favorite ? '<span class="fav">★</span>' : ""}</div>
-    <div class="body"><h3>${esc(c.name)}</h3><div class="meta">${esc(meta)}</div>
+    <div class="ph">${c.photo ? `<img loading="lazy" src="photos/${esc(c.photo)}" alt="">` : `${placeholderHTML(c)}`}
+      <span class="badge">${badge}</span>${c.favorite ? '<span class="fav">★</span>' : ""}${c.kid ? '<span class="kidb" title="Kid approved">👧</span>' : ""}</div>
+    <div class="body"><h3>${esc(c.name)}</h3><div class="meta">${starsHTML(c.rating)}${starsHTML(c.rating) ? " " : ""}${esc(meta)}</div>
       ${c._m?.length ? `<div class="uses">uses ${c._m.map((id) => esc(P.get(id)?.name)).join(", ")}</div>` : ""}
       ${sw.length ? `<div class="swapline"><b>Using a swap:</b> ${sw.slice(0, 2).map((s) => `${esc(s.using)} for ${esc(s.name)}`).join("; ")}</div>` : ""}
       ${missingBlock(c)}
@@ -94,7 +94,11 @@ function renderRecipes() {
   $("#favToggle").setAttribute("aria-pressed", ui.rfav); $("#favToggle").hidden = !S.cards.some((c) => c.favorite);
   const base = baseCards(), kn = { all: base.length, bake: 0, cook: 0 };
   base.forEach((c) => kn[c.kind]++);
-  $("#kindChips").innerHTML = ["all", "bake", "cook"].map((k) => `<button class="chip ${ui.rkind === k ? "on" : ""}" data-rkind="${k}" title="${esc(KIND_TIP[k])}">${k === "all" ? "Any kind" : KIND_LABEL[k]}<span class="n">${kn[k]}</span></button>`).join("");
+  const nKid = S.cards.filter((c) => c.kid).length;
+  $("#kindChips").innerHTML = ["all", "bake", "cook"].map((k) => `<button class="chip ${ui.rkind === k ? "on" : ""}" data-rkind="${k}" title="${esc(KIND_TIP[k])}">${k === "all" ? "Any kind" : KIND_LABEL[k]}<span class="n">${kn[k]}</span></button>`).join("")
+    + (nKid || ui.rkid ? `<button class="chip toggle" data-rkid aria-pressed="${ui.rkid}" title="Recipes you tagged as kid approved">👧 Kid approved<span class="n">${nKid}</span></button>` : "");
+  $("#streak").innerHTML = streakHTML();
+  $("#picks").innerHTML = picksHTML();
   const pool = visibleCards(), n = { all: pool.length, ready: 0, almost: 0, shopping: 0, far: 0 };
   pool.forEach((c) => n[c.state]++);
   $("#stateChips").innerHTML = ["all", "ready", "almost", "shopping"].map((k) =>
@@ -102,8 +106,11 @@ function renderRecipes() {
   const shown = sortCards(ui.rstate === "all" ? pool : pool.filter((c) => c.state === ui.rstate));
   $("#cards").innerHTML = shown.map(cardHTML).join("");
   const e = $("#emptyRecipes"); e.hidden = shown.length > 0;
+  const away = oneAway()[0];
   e.textContent = !S.cards.length ? (S.status.paprika_configured ? "No recipes synced yet. Tap sync to pull from Paprika." : "Connect Paprika to see your recipes.")
-    : ui.linked && ui.sel.size ? "No recipes use that combination. Try Any instead of All, or clear the selection." : ui.rstate === "ready" ? "Nothing you can make right now without shopping. Try “Almost”." : "Nothing matches.";
+    : ui.linked && ui.sel.size ? "No recipes use that combination. Try Any instead of All, or clear the selection."
+    : ui.rstate === "ready" ? (away ? `Nothing's ready… but you're one ${away.m.name} away from ${plural(away.recipes.length, "recipe")}.` : "Nothing you can make right now without shopping. Try “Almost”.")
+    : ui.rkid ? "No kid-approved recipes match. Tag one from its recipe page." : "Nothing matches. Try clearing a filter.";
   renderSelScope();
 }
 
@@ -138,15 +145,18 @@ function recipeHTML(d, inPane) {
   const toAdd = d.missing.filter((m) => !m.on_list);
   const meta = [d.servings && `Serves ${d.servings}`, d.prep_time && `Prep ${d.prep_time}`, d.cook_time && `Cook ${d.cook_time}`, d.total_time && `Total ${d.total_time}`].filter(Boolean).map(esc).join(" · ");
   return `${inPane ? `<div class="pane-back"><button class="btn" data-close>← All recipes</button></div>` : ""}
-  ${d.photo ? `<div class="hero"><img src="photos/${esc(d.photo)}" alt="">${inPane ? "" : '<button class="x" data-close>✕</button>'}</div>` : (inPane ? "" : `<div class="noimg-x"><button class="x" data-close>✕</button></div>`)}
+  ${d.photo ? `<div class="hero"><img src="photos/${esc(d.photo)}" alt="">${inPane ? "" : '<button class="x" data-close>✕</button>'}</div>`
+    : `<div class="hero collagehero">${placeholderHTML(d, true)}${inPane ? "" : '<button class="x" data-close>✕</button>'}</div>`}
   <div class="inner">
     <h2>${d.favorite ? "★ " : ""}${esc(d.name)}</h2>
     <div class="meta kindline">Filed as <b>${d.kind === "bake" ? "Bake" : "Cook"}</b> <button class="link" data-setkind="${d.kind === "bake" ? "cook" : "bake"}" title="Fix it if Larder got it wrong. Your choice sticks.">change to ${d.kind === "bake" ? "Cook" : "Bake"}</button></div>
+    ${d.times_made ? `<div class="meta">${starsHTML(d.rating)} Made ${plural(d.times_made, "time")}, last ${ago(d.last_made)}</div>` : d.rating ? `<div class="meta">${starsHTML(d.rating)}</div>` : ""}
     <div class="meta">${meta}${d.source_url ? `${meta ? " · " : ""}<span class="src"><a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source || "source")}</a></span>` : ""}</div>
     <div class="sum ${d.state}">${summary(d)}</div>
     <div class="actions">
       <button class="btn primary" data-act="add" ${toAdd.length ? "" : "disabled"}>${toAdd.length ? `Add ${toAdd.length} missing to shopping list` : d.missing.length ? "Missing items are already on your list" : "Nothing to buy"}</button>
-      <button class="btn" data-act="cooked">Cooked it</button>
+      <button class="btn" data-act="made" title="Log that you cooked this. Then tell Larder if anything ran out">✓ Made it</button>
+      <button class="btn ${d.kid ? "on" : ""}" data-act="kid" aria-pressed="${d.kid}" title="Tag it as a recipe the kids like">👧 ${d.kid ? "Kid approved" : "Kid approved?"}</button>
       ${d.missing_drafts ? `<button class="btn" data-open-list>Review &amp; send to Todoist…</button>` : ""}
     </div>
     <div id="cookBox"></div>

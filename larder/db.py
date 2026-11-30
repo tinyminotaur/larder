@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS recipes (
   hidden       INTEGER NOT NULL DEFAULT 0,
   kind         TEXT,                                 -- bake | cook (see kind.py)
   kind_src     TEXT,                                 -- rule | llm | manual
+  kid          INTEGER NOT NULL DEFAULT 0,           -- "kid approved" tag (Larder-only, not in Paprika)
   synced_at    REAL
 );
 
@@ -111,6 +112,13 @@ CREATE TABLE IF NOT EXISTS merges (
   undone     INTEGER NOT NULL DEFAULT 0
 );
 
+-- "Made it": one row per time a recipe was cooked
+CREATE TABLE IF NOT EXISTS cooks (
+  id         INTEGER PRIMARY KEY,
+  recipe_uid TEXT NOT NULL,
+  cooked_at  REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
 
@@ -128,9 +136,9 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
         if col not in cols:
             con.execute(f"ALTER TABLE ingredients ADD COLUMN {col} {ddl}")
     rcols = {r[1] for r in con.execute("PRAGMA table_info(recipes)")}
-    for col in ("kind", "kind_src"):                            # added after the first release
+    for col, ddl in (("kind", "TEXT"), ("kind_src", "TEXT"), ("kid", "INTEGER NOT NULL DEFAULT 0")):   # added after the first release
         if col not in rcols:
-            con.execute(f"ALTER TABLE recipes ADD COLUMN {col} TEXT")
+            con.execute(f"ALTER TABLE recipes ADD COLUMN {col} {ddl}")
     if kv_get(con, "tiers_to_flags_v1") is None:               # ★ auto-restock and ✓ keep were removed: both become plain staples
         con.execute("UPDATE ingredients SET staple=1 WHERE staple=1 OR keep=1")
         con.execute("UPDATE ingredients SET keep=0")

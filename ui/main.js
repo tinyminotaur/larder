@@ -8,6 +8,7 @@ async function load() {
   if (ui.openUid && !C.has(ui.openUid)) { closeRecipe(); }
   render();
   if (ui.openUid) await refreshOpen();
+  maybeCelebrate();
 }
 
 function renderStatusBar() {
@@ -52,6 +53,16 @@ document.addEventListener("click", async (ev) => {
   if (!t) return;
   const D = t.dataset;
   if (D.q) return qAct(D.q);
+  if ("closeCelebrate" in D) { $("#celebrate").hidden = true; $("#celebrate").innerHTML = ""; if (D.uid) return openRecipe(D.uid); return; }
+  if (t.classList.contains("pick") && D.uid) return openRecipe(D.uid);
+  if (t.id === "rouletteBtn") { if (ui.picksHidden) { ui.picksHidden = false; persist.rview(); renderRecipes(); } return roulette(); }
+  if ("hidePicks" in D) { ui.picksHidden = true; persist.rview(); toast("Picks hidden. Bring them back from the 🎲 menu any time", 4000, () => { ui.picksHidden = false; persist.rview(); renderRecipes(); }); return renderRecipes(); }
+  if ("rkid" in D) { ui.rkid = !ui.rkid; persist.rview(); return renderRecipes(); }
+  if (D.addIng) {
+    const p = P.get(+D.addIng);
+    try { const r = await api("shop/add", { ingredient_id: +D.addIng }); toast(r.added.length ? `${p?.name} added to your list (not sent to Todoist yet)` : "Already on your list", 4000); } catch (e) { toast(e.message); }
+    return load();
+  }
   if (t.id === "walkBtn") return startWalk();
   if ("walkCheck" in D) return startWalk(S.pantry.filter((p) => p.status === "check" && !p.basic).sort((a, b) => S.categories.indexOf(a.category) - S.categories.indexOf(b.category) || a.name.localeCompare(b.name)).map((p) => p.id));
   if (t.id === "swapReviewBtn") return startSwapReview();
@@ -156,7 +167,16 @@ document.addEventListener("click", async (ev) => {
       catch (e) { toast("Couldn't add: " + e.message, 5000); }
       return load();
     }
-    if (D.act === "cooked") { $("#cookBox").innerHTML = cookBoxHTML(d); $("#cookBox").scrollIntoView({ behavior: "smooth", block: "nearest" }); return; }
+    if (D.act === "made") {
+      try {
+        const r = await api(`recipe/${encodeURIComponent(d.uid)}/made`, {});
+        toast(`Logged! 🔥 ${r.cooking.this_week} cooked this week`, 7000, async () => { await api(`cooks/${r.cook_id}/undo`, {}); load(); });
+      } catch (e) { return toast(e.message); }
+      await load();                                                     // refresh first, then open the box so the redraw can't wipe it
+      $("#cookBox").innerHTML = cookBoxHTML(ui.detail || d); $("#cookBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+    if (D.act === "kid") { await api(`recipe/${encodeURIComponent(d.uid)}/kid`, { kid: !d.kid }); toast(d.kid ? "Kid-approved tag removed" : "Tagged kid approved 👧"); return load(); }
     if (D.act === "cooked-cancel") { $("#cookBox").innerHTML = ""; return; }
     if (D.act === "cooked-save") {
       const out = [], low = [];
@@ -239,6 +259,7 @@ document.addEventListener("keydown", (e) => {
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && $("#confirm").open !== true && listKey(e)) { e.preventDefault(); return; }
   if (e.key === "/" && !typing) { e.preventDefault(); (effLayout() === "recipes" ? $("#q") : $("#pq")).focus(); return; }
   if (e.key === "Escape") {
+    if (!$("#celebrate").hidden) { $("#celebrate").hidden = true; return; }
     if (!$("#drawer").hidden) return closeDrawer();
     if (ui.openUid) return closeRecipe();
     if (ui.sel.size) { ui.sel.clear(); renderPantry(); renderRecipes(); }

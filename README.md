@@ -17,7 +17,11 @@ something out, and it's one tap from your shopping list. Check it off in Todoist
 **Recipes**
 - Recipe cards from your [Paprika](https://www.paprikaapp.com/) library, graded **Ready / Almost / On your list / Not close**.
 - Missing ingredients are labelled and drawn as empty slots, so they can't be mistaken for "featured" ones.
-- **Bake vs Cook** filter, ratings, categories, favorites, and sorting by best match, fewest missing, or quickest.
+- **Tonight picks:** three suggestions with reasons ("uses your spinach before it turns", "just need lemon"), plus the single
+  ingredient that unlocks the most recipes ("one lemon away"), with an add-to-list button.
+- **Made it** keeps a cooking history ("made 2w ago") and a 🔥 weekly count. 🎲 **Surprise me** picks something you can make right now.
+- **Shopping-trip payoff:** when items you bought turn recipes Ready, Larder celebrates once, with a rain of what you bought.
+- **Bake vs Cook** and **kid-approved** filters, star ratings, categories, favorites, and sorting by best match, fewest missing, or quickest.
 - **Substitutes:** Larder knows ground turkey can stand in for ground beef (an LLM suggests, you confirm or reject), and you choose
   how generous it should be.
 

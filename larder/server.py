@@ -44,12 +44,32 @@ def _record(c, name: str, fn):
         return None
 
 
+def ready_uids(c) -> set[str]:
+    return {x["uid"] for x in pantry.recipe_cards(c) if x["state"] == "ready"}
+
+
+def note_unlocks(c, before: set[str], bought: list[str], source: str) -> None:
+    """A shopping trip that turned recipes Ready earns a one-time celebration in the UI."""
+    unlocked = sorted(ready_uids(c) - before)
+    if unlocked:
+        db.kv_set(c, "unlocked", json.dumps({"at": time.time(), "recipes": unlocked, "items": bought, "source": source}))
+        db.kv_set(c, "unlocked_seen", "0")
+        db.log_event(c, "unlocked", json.dumps({"n": len(unlocked), "source": source}))
+        c.commit()
+
+
 def sync_todoist(c):
     if not config.env("TODOIST_API_TOKEN"):
         db.kv_set(c, "todoist_error", "TODOIST_API_TOKEN not set")
         return None
     with _sync_lock:
-        return _record(c, "todoist", lambda: todoist.reconcile(c))
+        before = ready_uids(c)
+        t0 = time.time()
+        res = _record(c, "todoist", lambda: todoist.reconcile(c))
+        if res and res.get("bought"):
+            bought = [r[0] for r in c.execute("SELECT i.name FROM list_items l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.state='done' AND l.closed_at>=?", (t0,))]
+            note_unlocks(c, before, bought, "todoist")
+        return res
 
 
 def sync_paprika(c):
@@ -143,7 +163,8 @@ def state():
                 "links": [{"a": r["ingredient_id"], "b": r["sub_id"], "q": r["quality"], "note": r["note"], "state": r["state"]}
                           for r in c.execute("SELECT * FROM ingredient_links WHERE state!='rejected'")],
                 "settings": {"swaps_min": pantry.swaps_min(c), "decay": pantry.decay_enabled(c), "shelf_days": pantry.SHELF_DAYS},
-                "merges": pantry.recent_merges(c),
+                "merges": pantry.recent_merges(c), "cooking": pantry.cooking_stats(c),
+                "unlocked": None if db.kv_get(c, "unlocked_seen") == "1" else json.loads(db.kv_get(c, "unlocked") or "null"),
                 "shop": shoplist.listing(c), "check_task": checktask.today_status(c)}
 
 
@@ -329,7 +350,10 @@ def shop_remove(body: ShopId):
 @app.post("/api/shop/got")
 def shop_got(body: ShopId):
     with conn() as c:
+        before = ready_uids(c)
         r = shoplist.got(c, body.id)
+        if r:
+            note_unlocks(c, before, [r["name"]], "got_it")
         if not r:
             raise HTTPException(404)
         return {"ok": True}
@@ -440,6 +464,48 @@ def set_kind(uid: str, body: KindBody):
         if not c.execute("UPDATE recipes SET kind=?, kind_src='manual' WHERE uid=?", (body.kind, uid)).rowcount:
             raise HTTPException(404)
         db.log_event(c, "kind", json.dumps({"uid": uid, "kind": body.kind}))
+        c.commit()
+        return {"ok": True}
+
+
+@app.post("/api/unlocked/seen")
+def unlocked_seen():
+    """The celebration is shown once per trip, on whichever device opens Larder first."""
+    with conn() as c:
+        db.kv_set(c, "unlocked_seen", "1")
+        c.commit()
+    return {"ok": True}
+
+
+@app.post("/api/recipe/{uid}/made")
+def made_it(uid: str):
+    with conn() as c:
+        if not c.execute("SELECT 1 FROM recipes WHERE uid=?", (uid,)).fetchone():
+            raise HTTPException(404)
+        cid = c.execute("INSERT INTO cooks(recipe_uid, cooked_at) VALUES(?,?)", (uid, time.time())).lastrowid
+        db.log_event(c, "made_it", uid)
+        c.commit()
+        return {"ok": True, "cook_id": cid, "cooking": pantry.cooking_stats(c)}
+
+
+@app.post("/api/cooks/{cook_id}/undo")
+def made_it_undo(cook_id: int):
+    with conn() as c:
+        c.execute("DELETE FROM cooks WHERE id=?", (cook_id,))
+        c.commit()
+        return {"ok": True}
+
+
+class KidBody(BaseModel):
+    kid: bool
+
+
+@app.post("/api/recipe/{uid}/kid")
+def set_kid(uid: str, body: KidBody):
+    with conn() as c:
+        if not c.execute("UPDATE recipes SET kid=? WHERE uid=?", (int(body.kid), uid)).rowcount:
+            raise HTTPException(404)
+        db.log_event(c, "kid", json.dumps({"uid": uid, "kid": body.kid}))
         c.commit()
         return {"ok": True}
 

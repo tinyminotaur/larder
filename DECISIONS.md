@@ -45,3 +45,12 @@
 - **Merges are reversible:** each merge stores the folded item, its recipe lines, list items, drafts, links, and the survivor's fields before the merge. Undo puts all of it back, under the original id when that id is still free. Merges made before this change were not recorded and cannot be undone.
 - **Substitute review** uses the same one-at-a-time screen, most-used ingredients first: keep, regrade, or "not a swap" (remembered).
 **Rejected:** auto-decaying shelf-stable sections (they would generate noise for oil and flour), and a bulk "mark all as fine" in walk mode (no bulk state changes).
+
+## 2026-11-30 — Round 3: cooking log, Tonight picks, trip payoff, and small delights
+**Context:** "Cooked it" was never used, 55 of 65 recipes had never been opened, and nothing rewarded the shopping loop.
+**Chose:**
+- **Made it** logs a cook (undoable) and then asks what ran out. Cards show "made 2w ago", and a 🔥 chip counts this week.
+- **Tonight picks:** three tiles scored client-side. Ready beats almost; ingredients close to their freshness check score a bonus ("uses your spinach before it turns"); recent cooks are penalised; ratings and favourites count; evenings prefer meals; at most one baked good; seasonings never appear. A fourth tile shows the single ingredient that unlocks the most recipes ("one lemon away"), with an add-to-list button.
+- **Shopping-trip payoff:** when a Todoist sync or "got it" turns recipes Ready, the server records the unlock. The UI celebrates once per trip (seen is stored server-side, so it shows on the first device only), with a rain of the bought items' icons. It respects reduced motion.
+- **Small touches:** icon-collage placeholders built from the recipe's own ingredients, Paprika star ratings on cards, a health ring per store section, 🎲 Surprise me, and a Larder-only kid-approved tag and filter.
+**Rejected:** shake-to-roulette on phones (iOS motion permission prompts for a toy feature), and per-browser "seen" for celebrations (you'd get each one twice).

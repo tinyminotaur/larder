@@ -182,7 +182,7 @@ function renderPantry() {
   $("#pantry").innerHTML = groups.map(([label, list]) => {
     const k = `${ui.pgroup}:${label}`, closed = ui.collapsed[k] ?? false;
     const bad = ui.pgroup === "status" ? "" : ["out", "low", "check"].map((s) => { const n = list.filter((p) => statusOf(p) === s).length; return n ? `<span class="bd ${s}">${n} ${s === "check" ? "to check" : s}</span>` : ""; }).join("");
-    return `<div class="group ${closed ? "closed" : ""}"><div class="ghead"><button class="gtoggle" data-togglegroup="${esc(k)}" aria-expanded="${!closed}"><span class="caret">▸</span>${ui.pgroup === "section" ? ico(CAT_ICON[label], "ico sm") : ""}<h2>${esc(label)}</h2><span class="gn">${list.length}</span>${bad}</button></div>
+    return `<div class="group ${closed ? "closed" : ""}"><div class="ghead"><button class="gtoggle" data-togglegroup="${esc(k)}" aria-expanded="${!closed}"><span class="caret">▸</span>${ui.pgroup === "section" ? ico(CAT_ICON[label], "ico sm") : ""}<h2>${esc(label)}</h2>${ringHTML(list)}<span class="gn">${list.length}</span>${bad}</button></div>
       ${closed ? "" : `<div class="rows">${list.map((p) => rowHTML(p, card)).join("")}</div>`}</div>`;
   }).join("") || `<p class="empty">${base.length ? "Nothing matches these filters." : card ? "This recipe has no tracked ingredients." : "Your pantry fills in from your recipes once Paprika syncs. You can also add items above."}</p>`;
   const nCheck = S.pantry.filter((p) => p.status === "check").length;
