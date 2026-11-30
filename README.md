@@ -25,6 +25,9 @@ something out, and it's one tap from your shopping list. Check it off in Todoist
 - **Substitutes:** Larder knows ground turkey can stand in for ground beef (an LLM suggests, you confirm or reject), and you choose
   how generous it should be.
 
+- **This week:** plan a few recipes, then add everything they're missing to your list in one go (it's labelled with which recipe needs it).
+- **Cook mode:** big type, one step at a time, the screen stays awake, timers straight from the steps, and ×½ to ×3 scaling.
+
 **Pantry**
 - **Have / Low / Out / Check**, grouped by store section with friendly icons. Rows never jump around when you tap them, and
   every change has Undo.
@@ -32,6 +35,7 @@ something out, and it's one tap from your shopping list. Check it off in Todoist
 - **Freshness check:** things you marked Have quietly come back to Check after a shelf life that fits their store section
   (produce in about a week, pantry goods never), so the pantry stays honest without counting anything.
 - **Walk the pantry:** one item at a time, big buttons, keyboard (H L O C) and swipe. Back undoes. Keyboard shortcuts work in the list too (`?`).
+- **📷 Snap:** photograph a receipt or your fridge, review what Larder read, and apply it.
 - **Check list** → one tap creates a "check pantry for items" Todoist task with each item as a subtask, for your walk to the cupboards.
 - Duplicates ("scallions" vs "green onions") are spotted and merged with your OK, and every merge can be undone.
 - **Review substitutes** one at a time: keep, regrade, or "not a swap".
@@ -53,6 +57,8 @@ something out, and it's one tap from your shopping list. Check it off in Todoist
 
 <p><img src="docs/screenshots/phone-recipes.png" width="260"> <img src="docs/screenshots/phone-pantry.png" width="260"></p>
 
+**Installable:** add it to your phone's home screen. If the store has no signal, it still shows your last pantry.
+
 ## Try it with demo data (no accounts needed)
 
 ```bash
@@ -73,7 +79,8 @@ Everything is configured through environment variables, or a `~/.config/larder/l
 | `TODOIST_API_TOKEN` | Your Todoist API token |
 | `LARDER_TODOIST_PROJECT` | The id of the Todoist project you shop from (required for Todoist sync) |
 | `LARDER_CHECK_PROJECT` | Where the "check pantry" task goes (default: Inbox) |
-| `OPENROUTER_API_KEY` | For ingredient matching, store sections, substitutes, bake/cook (or `LARDER_KEY_FILE`) |
+| `OPENROUTER_API_KEY` | For ingredient matching, store sections, substitutes, bake/cook and photo reading (or `LARDER_KEY_FILE`) |
+| `LARDER_VISION_MODEL` | Model for 📷 Snap (default: the same small Gemini model) |
 | `LARDER_PAPRIKA_ENV` | Where Paprika credentials are kept. Easiest: use the **Connect Paprika** form in the app |
 | `LARDER_DATA`, `LARDER_PORT` | Data directory (default `./data`) and port (default `8899`) |
 

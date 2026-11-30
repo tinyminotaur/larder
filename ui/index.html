@@ -6,6 +6,14 @@
 <title>Larder</title>
 <script>/* served at / directly, or under /larder-app behind a reverse proxy: make every relative URL work in both */document.write('<base href="'+(location.pathname.indexOf("/larder-app")===0?"/larder-app/":"/")+'">')</script>
 <link rel="stylesheet" href="assets/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2e3440">
+<link rel="apple-touch-icon" href="app-icon-180.png">
+<link rel="icon" type="image/png" href="app-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Larder">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
 <header class="top">
@@ -29,6 +37,7 @@
     <div class="tools">
       <div class="trow">
         <input id="pq" type="search" placeholder="Search pantry   ( / )" autocomplete="off">
+        <label class="btn snapbtn" title="Photograph a receipt or your fridge to update the pantry">📷 Snap<input id="snapFile" type="file" accept="image/*" hidden></label>
         <button id="walkBtn" class="btn" title="Go through these one at a time (W)">▶ Walk</button>
         <button id="addToggle" class="btn" title="Add an item to your pantry">＋ Add</button>
       </div>
@@ -81,6 +90,7 @@
         <div class="chips kindchips"><span id="kindChips" class="chips"></span><span id="streak"></span></div>
         <div id="rScope" class="scope" hidden></div>
       </div>
+      <div id="planBar"></div>
       <div id="picks"></div>
       <div id="cards" class="cards"></div>
       <p id="emptyRecipes" class="empty" hidden></p>
@@ -96,6 +106,9 @@
 <div id="drawerScrim" hidden></div>
 <aside id="drawer" class="drawer" hidden aria-label="Shopping list"></aside>
 <dialog id="confirm"></dialog>
+<div id="offline" class="offline" hidden>Offline: showing your pantry as it was when you last had signal. Changes need a connection.</div>
+<div id="cookmode" class="cookmode" hidden role="dialog" aria-modal="true" aria-label="Cook mode"></div>
+<div id="snapReview" class="celebrate" hidden role="dialog" aria-modal="true" aria-label="Review photo"></div>
 <div id="spin" class="spin" hidden></div>
 <div id="celebrate" class="celebrate" hidden></div>
 <div id="queue" class="queue" hidden role="dialog" aria-modal="true" aria-label="One at a time"></div>
@@ -106,6 +119,7 @@
 <script src="assets/recipes.js"></script>
 <script src="assets/shop.js"></script>
 <script src="assets/delight.js"></script>
+<script src="assets/kitchen.js"></script>
 <script src="assets/queue.js"></script>
 <script src="assets/main.js"></script>
 </body>

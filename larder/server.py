@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
 
-from . import categorize, checktask, config, db, kind, pantry, paprika, relate, shoplist, todoist
+from . import categorize, checktask, config, db, kind, pantry, paprika, relate, shoplist, snap, todoist
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("larder")
@@ -130,6 +130,24 @@ def icon(name: str):
     return FileResponse(p, media_type="image/svg+xml" if name.endswith(".svg") else None, headers={"Cache-Control": "max-age=604800"})
 
 
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(UI / "manifest.webmanifest", media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(UI / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/app-icon-{size}.png")
+def app_icon(size: str):
+    p = UI / f"app-icon-{size}.png"
+    if size not in ("180", "192", "512", "maskable-512") or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "max-age=604800"})
+
+
 @app.get("/photos/{name}")
 def photo(name: str):
     p = (config.PHOTOS / name).resolve()
@@ -164,6 +182,7 @@ def state():
                           for r in c.execute("SELECT * FROM ingredient_links WHERE state!='rejected'")],
                 "settings": {"swaps_min": pantry.swaps_min(c), "decay": pantry.decay_enabled(c), "shelf_days": pantry.SHELF_DAYS},
                 "merges": pantry.recent_merges(c), "cooking": pantry.cooking_stats(c),
+                "plan": [r[0] for r in c.execute("SELECT recipe_uid FROM plan ORDER BY added_at")],
                 "unlocked": None if db.kv_get(c, "unlocked_seen") == "1" else json.loads(db.kv_get(c, "unlocked") or "null"),
                 "shop": shoplist.listing(c), "check_task": checktask.today_status(c)}
 
@@ -466,6 +485,70 @@ def set_kind(uid: str, body: KindBody):
         db.log_event(c, "kind", json.dumps({"uid": uid, "kind": body.kind}))
         c.commit()
         return {"ok": True}
+
+
+class PlanBody(BaseModel):
+    on: bool
+
+
+@app.post("/api/plan/clear")
+def plan_clear():
+    with conn() as c:
+        uids = [r[0] for r in c.execute("SELECT recipe_uid FROM plan")]
+        c.execute("DELETE FROM plan")
+        c.commit()
+        return {"ok": True, "cleared": uids}
+
+
+@app.post("/api/plan/shop")
+def plan_shop():
+    """Everything the week's recipes are missing, as drafts. Each draft notes which recipes need it."""
+    with conn() as c:
+        uids = [r[0] for r in c.execute("SELECT recipe_uid FROM plan")]
+        need: dict[int, list[str]] = {}
+        for card in pantry.recipe_cards(c):
+            if card["uid"] in uids:
+                for m in card["missing"]:
+                    if not m["on_list"]:
+                        need.setdefault(m["id"], []).append(card["name"])
+        added = []
+        for iid, names in need.items():
+            added += shoplist.add(c, [iid], source="plan", note="This week: " + ", ".join(names[:3]) + ("…" if len(names) > 3 else ""))["added"]
+        return {"added": added}
+
+
+@app.post("/api/plan/{uid}")
+def plan_set(uid: str, body: PlanBody):
+    with conn() as c:
+        if body.on:
+            c.execute("INSERT OR IGNORE INTO plan(recipe_uid, added_at) VALUES(?,?)", (uid, time.time()))
+        else:
+            c.execute("DELETE FROM plan WHERE recipe_uid=?", (uid,))
+        db.log_event(c, "plan", json.dumps({"uid": uid, "on": body.on}))
+        c.commit()
+        return {"ok": True}
+
+
+class SnapBody(BaseModel):
+    image: str                         # base64, already downscaled by the browser
+    mime: str = "image/jpeg"
+
+
+@app.post("/api/snap")
+def snap_photo(body: SnapBody):
+    """Read a receipt or fridge photo. Returns proposed matches only; the UI applies what the user keeps."""
+    if config.DEMO:
+        raise HTTPException(400, "Snap is off in demo mode (it needs the AI model)")
+    if len(body.image) > 6_000_000:
+        raise HTTPException(413, "Photo too large")
+    with conn() as c:
+        try:
+            res = snap.analyze(c, body.image, body.mime)
+        except Exception as e:
+            raise HTTPException(502, str(e)[:200])
+        db.log_event(c, "snap", json.dumps({"kind": res["kind"], "n": len(res["items"])}))
+        c.commit()
+        return res
 
 
 @app.post("/api/unlocked/seen")

@@ -438,3 +438,33 @@ ul.mini small{max-width:45%}
 @media (prefers-reduced-motion: reduce){.confetti{display:none}.qbar i,.card{transition:none}}
 .pick.away .btn{align-self:flex-start;margin-top:4px}
 .collage .ci{object-fit:contain}
+
+/* round 4: cook mode, timers, plan, snap, offline */
+.cookmode{position:fixed;inset:0;z-index:52;background:var(--bg);overflow:auto}
+.cwrap{max-width:760px;margin:0 auto;padding:14px 18px calc(90px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;min-height:100%}
+.ctop{display:flex;align-items:center;gap:10px}.ctop b{flex:1;font-size:17px}
+.cdots{display:flex;gap:5px;flex-wrap:wrap}.cdots i{width:9px;height:9px;border-radius:50%;background:var(--line)}.cdots i.past{background:var(--mute)}.cdots i.on{background:var(--accent);transform:scale(1.3)}
+.cbody{flex:1;touch-action:pan-y}
+.cstepn{color:var(--mute);font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-size:13px;margin-top:10px}
+.cstep{font-size:clamp(22px,3.6vw,32px);line-height:1.45;margin:10px 0 18px}
+.ctimers{display:flex;gap:8px;flex-wrap:wrap}.ctimers .btn{font-size:16px;padding:10px 16px}
+.cscale{margin:4px 0 10px}.cscale button{padding:6px 12px;font-size:14px}.cserv{color:var(--mute);font-weight:500;text-transform:none;letter-spacing:0}
+.cing{list-style:none;margin:0;padding:0}.cing li.hdr{font-weight:700;margin-top:10px}
+.cing button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 4px;border-top:1px solid var(--line);font-size:18px}
+.cing li.got button span{text-decoration:line-through;color:var(--mute)}.cing li.got .ico{opacity:.4}
+.cmiss{margin-left:auto;font-style:normal;font-size:12px;color:var(--out);font-weight:700}.scaled{color:var(--accent)}
+.cnav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+.cnav .btn{font-size:17px;padding:12px 22px}
+.timers{position:fixed;right:14px;top:14px;display:flex;flex-direction:column;gap:6px;z-index:53}
+.timer{border:0;border-radius:999px;padding:7px 14px;background:var(--ink);color:var(--bg);font-size:14px;box-shadow:var(--shadow)}
+.timer.done{background:#d0342c;color:#fff;animation:pulse 1s infinite}
+.planbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--tile);border-radius:12px;box-shadow:var(--shadow);padding:10px 12px;margin:0 0 12px;border-left:4px solid var(--accent)}
+.planbar span{color:var(--mute);font-size:13px;flex:1;min-width:200px}
+.planb{position:absolute;right:10px;top:34px;font-size:16px}
+.snapbtn{cursor:pointer;display:inline-flex;align-items:center}
+.snapbox{text-align:left;align-items:stretch}.snapbox h2,.snapbox .qsub{text-align:center}
+.snaplist{list-style:none;margin:0;padding:0;max-height:55vh;overflow:auto}
+.snaplist li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.snaplist .t{flex:1;min-width:0}.snaplist .t b{display:block}.snaplist .t small{color:var(--mute);font-size:12px}
+.seg button.on[data-snapc=skip]{background:var(--unk-bg);color:var(--mute)}
+.offline{position:sticky;top:var(--top);z-index:29;background:var(--unk-bg);color:var(--ink);text-align:center;font-size:13px;padding:6px 12px}
