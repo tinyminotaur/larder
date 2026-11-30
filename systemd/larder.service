@@ -1,0 +1,14 @@
+# Reference copy. Installed as a USER unit (no root): ~/.config/systemd/user/larder.service
+[Unit]
+Description=Larder (pantry + recipe cards, synced with Paprika and Todoist)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/projects/larder
+ExecStart=%h/projects/larder/.venv/bin/python -m larder.server
+Environment=LARDER_PORT=8899
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
